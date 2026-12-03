@@ -1,0 +1,47 @@
+name: Secure gateway configuration validation
+
+on:
+  push:
+    paths:
+      - "deploy/**"
+      - ".github/workflows/deploy-validation.yml"
+  pull_request:
+    paths:
+      - "deploy/**"
+      - ".github/workflows/deploy-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nginx-config:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Nginx
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx openssl
+      - name: Render test certificate and validate Nginx syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -keyout /tmp/emulator-test.key -out /tmp/emulator-test.crt \
+            -subj "/CN=emulator.example.com" >/dev/null 2>&1
+          sed \
+            -e 's# /etc/letsencrypt/live/emulator.example.com/fullchain.pem# /tmp/emulator-test.crt#' \
+            -e 's# /etc/letsencrypt/live/emulator.example.com/privkey.pem# /tmp/emulator-test.key#' \
+            deploy/nginx-emulator.conf.example > /tmp/emulator-nginx.conf
+          printf 'events {}\nhttp {\n  include /tmp/emulator-nginx.conf;\n}\n' > /tmp/nginx-main.conf
+          sudo nginx -t -c /tmp/nginx-main.conf
+      - name: Assert authentication and origin protections are present
+        run: |
+          set -euo pipefail
+          grep -Fq 'auth_request /_oauth2_auth;' deploy/nginx-emulator.conf.example
+          grep -Fq 'location = /api/v1/emulator/ws-jsep' deploy/nginx-emulator.conf.example
+          grep -Fq 'if ($allowed_ws_origin = "") { return 403; }' deploy/nginx-emulator.conf.example
+          grep -Fq 'proxy_set_header Upgrade $http_upgrade;' deploy/nginx-emulator.conf.example
+          ! grep -Eq 'Access-Control-Allow-Origin.*\*' deploy/nginx-emulator.conf.example
