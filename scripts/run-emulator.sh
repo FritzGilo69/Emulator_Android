@@ -23,19 +23,19 @@ while (($#)); do
     *) APK_FILES+=("$1"); shift ;;
   esac
 done
-(("\${#APK_FILES[@]}" > 0)) || { usage >&2; exit 2; }
+((${#APK_FILES[@]} > 0)) || { usage >&2; exit 2; }
 [[ "$API_LEVEL" =~ ^[0-9]+$ ]] && ((API_LEVEL >= 23 && API_LEVEL <= 100)) || { echo "Invalid API level: $API_LEVEL" >&2; exit 2; }
 [[ "$PORT" =~ ^[0-9]+$ ]] && ((PORT >= 5554 && PORT <= 5682 && PORT % 2 == 0)) || { echo "Port must be even, 5554-5682." >&2; exit 2; }
-for apk in "\${APK_FILES[@]}"; do [[ -s "$apk" ]] || { echo "APK missing or empty: $apk" >&2; exit 2; }; done
-SDK_ROOT="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-}}"
+for apk in "${APK_FILES[@]}"; do [[ -s "$apk" ]] || { echo "APK missing or empty: $apk" >&2; exit 2; }; done
+SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 [[ -n "$SDK_ROOT" ]] || { echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2; exit 2; }
 export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
 for tool in emulator adb avdmanager; do command -v "$tool" >/dev/null 2>&1 || { echo "Android SDK tool not found on PATH: $tool" >&2; exit 2; }; done
-BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort -V | tail -n 1)"
+BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's#.*/##' | sort | tail -n 1)"
 AAPT="$SDK_ROOT/build-tools/$BUILD_TOOLS_DIR/aapt"
 [[ -x "$AAPT" ]] || { echo "Install Android SDK Build-Tools (aapt missing)." >&2; exit 2; }
 APP_ID=""
-for apk in "\${APK_FILES[@]}"; do
+for apk in "${APK_FILES[@]}"; do
   package_id="$("$AAPT" dump badging "$apk" | awk -F"'" '/^package:/ {print $2; exit}')"
   [[ -n "$package_id" ]] || { echo "Cannot read package ID from $apk" >&2; exit 2; }
   if [[ -z "$APP_ID" ]]; then APP_ID="$package_id"
@@ -59,7 +59,7 @@ cleanup() {
   fi
 }
 trap cleanup INT TERM
-BOOT_TIMEOUT="\${EMULATOR_BOOT_TIMEOUT:-300}"
+BOOT_TIMEOUT="${EMULATOR_BOOT_TIMEOUT:-300}"
 deadline=$((SECONDS + BOOT_TIMEOUT))
 until adb -s "$SERIAL" get-state >/dev/null 2>&1; do
   kill -0 "$EMULATOR_PID" 2>/dev/null || { echo "Emulator exited before ADB connected." >&2; exit 1; }
@@ -71,8 +71,8 @@ until [[ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -
   ((SECONDS < deadline)) || { echo "Timed out waiting for Android boot." >&2; exit 1; }
   sleep 2
 done
-if (("\${#APK_FILES[@]}" == 1)); then adb -s "$SERIAL" install -r "\${APK_FILES[0]}"
-else adb -s "$SERIAL" install-multiple -r "\${APK_FILES[@]}"; fi
+if ((${#APK_FILES[@]} == 1)); then adb -s "$SERIAL" install -r "${APK_FILES[0]}"
+else adb -s "$SERIAL" install-multiple -r "${APK_FILES[@]}"; fi
 echo "Launching $APP_ID..."
 adb -s "$SERIAL" shell monkey -p "$APP_ID" 1
 echo "Ready. Interact with the visible emulator window. Close it or press Ctrl+C to stop."
