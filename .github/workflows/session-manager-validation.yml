@@ -24,8 +24,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate JavaScript syntax
-        run: node --check session-manager/server.mjs
+      - name: Validate JavaScript and container launcher syntax
+        run: |
+          node --check session-manager/server.mjs
+          bash -n session-manager/start-emulator-webrtc.sh
+          grep -Fq 'ARG GOOGLE_EMULATOR_SCRIPTS_REF=' session-manager/Dockerfile
+          grep -Fq 'EXPOSE 8080' session-manager/Dockerfile
       - name: Run session manager unit tests
         working-directory: session-manager
         run: npm test
