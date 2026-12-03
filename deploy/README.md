@@ -25,19 +25,23 @@ Android Emulator
 2. Serve `web/dist` from the Nginx document root.
 3. Run the Google `android-emulator-container-scripts` gateway on the same host/network namespace as the emulator. Bind it to loopback (or a private container network), not a public interface.
 4. Deploy OAuth2 Proxy with a real identity provider and configure its cookie secret, provider credentials, allowed email/domain/group policy, `--reverse-proxy=true`, `--set-xauthrequest=true`, and secure cookie settings. The session manager relies on the authenticated `X-Auth-Request-Email` response header. Keep its listener on loopback.
-5. Build or obtain a trusted emulator image that starts one Android Emulator and the Google WebRTC gateway in the same container. It must listen on `0.0.0.0:8080` inside the container, keep the emulator gRPC endpoint private to that container, and provide the gateway's normal HTTP and WebSocket paths. The manager only checks that the gateway TCP port opens; validate actual WebRTC negotiation separately.
+5. Build the combined emulator/WebRTC image supplied in this repository:
+   ```bash
+   docker build -f session-manager/Dockerfile -t emulator-android/webrtc:local .
+   ```
+   The default base is Google's documented API 30 image. For a newer Android API, use Google's `emu-docker` tooling to create and build a newer emulator base (for example, API 35), then pass that image tag with `--build-arg EMULATOR_BASE_IMAGE=your-built-emulator-base:tag`. The included image launcher starts Google's Android Emulator launcher, waits for its gRPC discovery file, and starts Google's Python WebRTC gateway in the same container. The gateway listens on `0.0.0.0:8080` inside the private per-session network; the emulator gRPC service remains container-internal.
 6. Run the session manager as a dedicated service with Docker CLI access, bound only to loopback. Start from the example environment:
    ```bash
    cp session-manager/.env.example session-manager/.env
    # Replace SESSION_OWNER_HMAC_SECRET with: openssl rand -hex 32
-   # Replace SESSION_EMULATOR_IMAGE with your trusted, pinned image.
+   # The example points to the image built in step 5; pin it by digest in production.
    chmod 600 session-manager/.env
    set -a
    source session-manager/.env
    set +a
    node session-manager/server.mjs
    ```
-   The manager defaults to `127.0.0.1:8090`. Pin the image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available. The Node process does not automatically load `.env`; export the variables as shown or configure a service manager EnvironmentFile.
+   The manager defaults to `127.0.0.1:8090`. Pin the base and gateway image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available; a Linux host with KVM or nested virtualization is required for practical performance. The Node process does not automatically load `.env`; export the variables as shown or configure a service manager EnvironmentFile.
 7. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
 8. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
 
