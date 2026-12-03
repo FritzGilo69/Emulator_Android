@@ -60,6 +60,14 @@ export default function App() {
     Object.entries(gps).map(([key, value]) => [key, Number(value)])
   ) : undefined;
 
+  const gpsValid = !gpsEnabled || (
+    Object.values(gps).every((value) => value.trim() !== "" && Number.isFinite(Number(value))) &&
+    Number(gps.latitude) >= -90 && Number(gps.latitude) <= 90 &&
+    Number(gps.longitude) >= -180 && Number(gps.longitude) <= 180 &&
+    Number(gps.heading) >= 0 && Number(gps.heading) <= 360 &&
+    Number(gps.speed) >= 0
+  );
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -96,9 +104,17 @@ export default function App() {
                   auth={auth}
                   muted={muted}
                   volume={volume}
-                  gps={gpsPayload}
-                  onStateChange={(next) => setState(next)}
-                  onError={(err) => setError(err?.message || String(err))}
+                  gps={gpsValid ? gpsPayload : undefined}
+                  onStateChange={(next) => {
+                    setState(next);
+                    setConnected(next !== "disconnected");
+                    if (next === "connected") setError("");
+                  }}
+                  onError={(err) => {
+                    setError(err?.message || String(err));
+                    setState("disconnected");
+                    setConnected(false);
+                  }}
                 />
               ) : (
                 <div className="screen-placeholder">
@@ -140,10 +156,20 @@ export default function App() {
             <label className="toggle-row"><span>Enable location override</span><input type="checkbox" checked={gpsEnabled} onChange={(e) => setGpsEnabled(e.target.checked)} /></label>
             <div className="gps-grid">
               {Object.entries(gps).map(([key, value]) => (
-                <label key={key}>{key}<input type="number" step="any" value={value} onChange={(e) => setGps((old) => ({ ...old, [key]: e.target.value }))} disabled={!gpsEnabled} /></label>
+                <label key={key}>{key}<input
+                  type="number"
+                  step="any"
+                  min={key === "latitude" ? -90 : key === "longitude" ? -180 : key === "heading" || key === "speed" ? 0 : undefined}
+                  max={key === "latitude" ? 90 : key === "longitude" ? 180 : key === "heading" ? 360 : undefined}
+                  value={value}
+                  onChange={(e) => setGps((old) => ({ ...old, [key]: e.target.value }))}
+                  disabled={!gpsEnabled}
+                  aria-invalid={gpsEnabled && !gpsValid}
+                /></label>
               ))}
             </div>
-            <p className="security-note">Location updates require gateway support. Disable the override to stop sending mock coordinates.</p>
+            {!gpsValid && <p className="error-message" role="alert">Enter valid coordinates: latitude −90 to 90, longitude −180 to 180, heading 0 to 360, and non-negative speed.</p>}
+            <p className="security-note">Location updates require gateway support. Disable the override to stop sending mock coordinates. Coordinates are validated before being sent.</p>
           </section>
 
           <section className="notice-panel">
