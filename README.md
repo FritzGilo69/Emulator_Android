@@ -16,6 +16,7 @@ Open **Actions → Android APK Emulator Regression → Run workflow** and provid
 - `emulator_api_level`: Android emulator API level (default 35)
 - `emulator_profile`: emulator hardware profile (default `pixel_2`)
 - `run_instrumentation_tests`: optionally run `connected<Variant>AndroidTest` on the booted emulator (default off)
+- `runtime_permissions`: optional comma-separated permissions to grant before launch; notification permission is granted automatically when present
 
 ## What the runner verifies
 
@@ -69,6 +70,6 @@ Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d
 
 This is a hosted, headless emulator runner with downloadable visual evidence, **not a live interactive remote desktop**. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
 
-The baseline does not automatically understand every app's business logic. Permissions, network/API flows, authentication, purchases, media playback/downloads, notifications, background execution, persistence, accessibility, and device-specific behavior need app-specific instrumentation/UI tests and controlled test data. The default build environment uses Java 17 and Gradle 8.9; projects with different toolchain requirements may need corresponding workflow changes.
+The runner grants notification permission when the app declares it and can grant additional explicitly supplied runtime permissions. The baseline does not automatically understand every app's business logic. Permissions, network/API flows, authentication, purchases, media playback/downloads, notifications, background execution, persistence, accessibility, and device-specific behavior need app-specific instrumentation/UI tests and controlled test data. The default build environment uses Java 17 and Gradle 8.9; projects with different toolchain requirements may need corresponding workflow changes.
 
 Each run uploads the built APK and emulator evidence, including available logs and failure screenshots.
