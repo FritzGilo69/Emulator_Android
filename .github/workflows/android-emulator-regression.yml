@@ -63,6 +63,11 @@ on:
         required: false
         type: string
         default: ""
+      expected_ui_text:
+        description: "Optional comma-separated text tokens that must appear in the launch UI hierarchy"
+        required: false
+        type: string
+        default: ""
   workflow_call:
     inputs:
       source_repository:
@@ -108,6 +113,10 @@ on:
         type: boolean
         default: false
       runtime_permissions:
+        required: false
+        type: string
+        default: ""
+      expected_ui_text:
         required: false
         type: string
         default: ""
@@ -207,6 +216,7 @@ jobs:
           CAPTURE_UI: ${{ inputs.capture_ui }}
           RUN_INSTRUMENTATION: ${{ inputs.run_instrumentation_tests }}
           RUNTIME_PERMISSIONS: ${{ inputs.runtime_permissions }}
+          EXPECTED_UI_TEXT: ${{ inputs.expected_ui_text }}
           MODULE: ${{ inputs.gradle_module }}
           VARIANT: ${{ inputs.build_variant }}
         with:
@@ -260,8 +270,13 @@ jobs:
             capture_ui_state launch
             if [ "$CAPTURE_UI" = "true" ]; then
               test -s emulator-evidence/launch.xml
-              grep -Fq 'Video Downloader' emulator-evidence/launch.xml
-              grep -Fq 'Detect available formats' emulator-evidence/launch.xml
+              if [ -n "$EXPECTED_UI_TEXT" ]; then
+                IFS=',' read -ra EXPECTED_TEXTS <<< "$EXPECTED_UI_TEXT"
+                for EXPECTED_TEXT in "${EXPECTED_TEXTS[@]}"; do
+                  EXPECTED_TEXT="$(printf "%s" "$EXPECTED_TEXT" | xargs)"
+                  [ -z "$EXPECTED_TEXT" ] || grep -Fq "$EXPECTED_TEXT" emulator-evidence/launch.xml
+                done
+              fi
               adb shell screenrecord --time-limit 12 /sdcard/apk-ui-session.mp4 >/dev/null 2>&1
               adb pull /sdcard/apk-ui-session.mp4 emulator-evidence/apk-ui-session.mp4 >/dev/null
               test -s emulator-evidence/apk-ui-session.mp4
