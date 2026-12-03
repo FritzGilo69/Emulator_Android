@@ -121,7 +121,7 @@ function publicSession(session) {
 export function validateApkUploadHeaders(contentType, contentLength) {
   const type = String(contentType || "").split(";")[0].trim().toLowerCase();
   if (type !== "application/vnd.android.package-archive" && type !== "application/octet-stream") return { ok: false, status: 415, error: "Upload must be an APK file" };
-  if (contentLength != null && (!/^\\d+$/.test(String(contentLength)) || Number(contentLength) > MAX_APK_BYTES)) return { ok: false, status: 413, error: "APK exceeds the 256 MiB upload limit" };
+  if (contentLength != null && (!/^\d+$/.test(String(contentLength)) || Number(contentLength) > MAX_APK_BYTES)) return { ok: false, status: 413, error: "APK exceeds the 256 MiB upload limit" };
   return { ok: true };
 }
 
@@ -318,7 +318,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return send(res, 503, { error: error.message }); }
     }).catch(error => send(res, 500, { error: error.message }));
   }
-  const apkMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/apk$/i);
+  const apkMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})\/apk$/i);
   if (apkMatch && req.method === "POST") {
     return lockFor(ownerHash, async () => {
       const session = sessions.get(apkMatch[1]);
