@@ -147,7 +147,7 @@ jobs:
             if [ "$TEST_SHARE" = "true" ]; then
               SHARE_URL="https://example.com/emulator-share-check"
               adb shell am force-stop "$APP_ID"
-              adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" "$APP_ID"
+              adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID"
               sleep 2
               adb shell dumpsys activity activities > share-activity.txt
               grep -Fq "$APP_ID" share-activity.txt
@@ -156,7 +156,7 @@ jobs:
             if [ "$TEST_VIEW" = "true" ]; then
               VIEW_URL="https://example.com/emulator-view-check"
               adb shell am force-stop "$APP_ID"
-              adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" "$APP_ID"
+              adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID"
               sleep 2
               adb shell dumpsys activity activities > view-activity.txt
               grep -Fq "$APP_ID" view-activity.txt
