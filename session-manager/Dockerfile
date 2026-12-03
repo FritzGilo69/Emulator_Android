@@ -26,10 +26,11 @@ ADD https://github.com/google/android-emulator-container-scripts/archive/${GOOGL
 RUN set -eux; \
     mkdir -p /tmp/google-emulator-container-scripts; \
     tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1; \
-    PROTO_ROOT="$(find /android/sdk -type f -name rtc_service_v2.proto -printf '%h\\n' -quit)"; \
+    RTC_PROTO="$(find /android/sdk -type f -name rtc_service_v2.proto -print -quit)"; \
+    PROTO_ROOT="$(dirname "$RTC_PROTO")"; \
     CONTROLLER_PROTO="$(find /android/sdk -type f -name emulator_controller.proto -print -quit)"; \
     ICE_PROTO="$(find /android/sdk -type f -name ice_config.proto -print -quit)"; \
-    if [ -z "$PROTO_ROOT" ] || [ -z "$CONTROLLER_PROTO" ] || [ -z "$ICE_PROTO" ]; then \
+    if [ -z "$RTC_PROTO" ] || [ -z "$CONTROLLER_PROTO" ] || [ -z "$ICE_PROTO" ]; then \
       echo "Required emulator proto files were not found in /android/sdk."; \
       echo "rtc_service_v2.proto directory: ${PROTO_ROOT:-MISSING}"; \
       echo "emulator_controller.proto: ${CONTROLLER_PROTO:-MISSING}"; \
@@ -40,7 +41,7 @@ RUN set -eux; \
     BAZEL_ROOT=/tmp/aemu-source; \
     mkdir -p "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc"; \
     cp "$CONTROLLER_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/emulator_controller.proto"; \
-    cp "$PROTO_ROOT/rtc_service_v2.proto" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
+    cp "$RTC_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
     cp "$ICE_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/ice_config.proto"; \
     BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway; \
     rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source; \
