@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         working-directory: web
         run: npm install --no-audit --no-fund
+      - name: Test browser client validation
+        working-directory: web
+        run: npm test
       - name: Build browser client
         working-directory: web
         run: npm run build
