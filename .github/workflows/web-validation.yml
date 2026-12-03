@@ -1,0 +1,32 @@
+name: Web emulator client validation
+
+on:
+  push:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-validation.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        working-directory: web
+        run: npm install --no-audit --no-fund
+      - name: Build browser client
+        working-directory: web
+        run: npm run build
