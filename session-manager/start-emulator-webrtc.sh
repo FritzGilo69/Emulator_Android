@@ -6,6 +6,7 @@ GATEWAY_PID=""
 
 cleanup() {
   local status=$?
+  trap - EXIT INT TERM
   [[ -z "$GATEWAY_PID" ]] || kill "$GATEWAY_PID" 2>/dev/null || true
   [[ -z "$EMULATOR_PID" ]] || kill "$EMULATOR_PID" 2>/dev/null || true
   [[ -z "$GATEWAY_PID" ]] || wait "$GATEWAY_PID" 2>/dev/null || true
@@ -16,7 +17,7 @@ trap cleanup EXIT INT TERM
 
 # The Google base image's launcher configures AVD storage, audio, ADB, and
 # starts the emulator with its native gRPC RTC service on port 8554.
- /android/sdk/launch-emulator.sh "$@" &
+/android/sdk/launch-emulator.sh "$@" &
 EMULATOR_PID=$!
 
 DISCOVERY_DIR="/root/.android/avd/running"
