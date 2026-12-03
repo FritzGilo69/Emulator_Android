@@ -20,6 +20,8 @@ export default function App() {
   const [apkFile, setApkFile] = useState(null);
   const [apkBusy, setApkBusy] = useState(false);
   const [apkMessage, setApkMessage] = useState("");
+  const [packageName, setPackageName] = useState("");
+  const [launchBusy, setLaunchBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,6 +104,27 @@ export default function App() {
       setApkMessage(err?.message || String(err));
     } finally {
       setApkBusy(false);
+    }
+  }
+
+  async function launchInstalledApp() {
+    if (!session?.id || !packageName.trim()) return;
+    setLaunchBusy(true);
+    setApkMessage("Launching app…");
+    try {
+      const response = await fetch("/control/sessions/" + session.id + "/launch", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packageName: packageName.trim() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "App launch failed (" + response.status + ")");
+      setApkMessage("Launch command sent to " + data.packageName + ".");
+    } catch (err) {
+      setApkMessage(err?.message || String(err));
+    } finally {
+      setLaunchBusy(false);
     }
   }
 
@@ -250,6 +273,8 @@ export default function App() {
             <form onSubmit={uploadApk}>
               <label>APK file<input type="file" accept=".apk,application/vnd.android.package-archive" onChange={(event) => { setApkFile(event.target.files?.[0] || null); setApkMessage(""); }} disabled={!session || apkBusy} /></label>
               <p className="security-note">APK uploads are limited to 256 MiB and are installed only into your active isolated session. Split APK sets are not supported by this uploader yet.</p>
+              <label>Android package name<input value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="com.example.myapp" disabled={!session || launchBusy} autoComplete="off" /></label>
+              <button className="secondary-button" type="button" onClick={launchInstalledApp} disabled={!session || !packageName.trim() || launchBusy}>{launchBusy ? "Launching…" : "Launch installed app"}</button>
               <button className="primary-button" type="submit" disabled={!session || !apkFile || apkBusy}>{apkBusy ? "Installing APK…" : "Upload and install"}</button>
               {apkMessage && <p className="security-note" role="status">{apkMessage}</p>}
             </form>
