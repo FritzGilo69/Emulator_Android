@@ -50,7 +50,7 @@ const TTL_MS = boundedInteger("SESSION_TTL_MINUTES", 60, 1, 1440) * 60_000;
 const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
 const CPU = process.env.SESSION_CPU_LIMIT || "4";
 const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
-const ENABLE_KVM = process.env.SESSION_ENABLE_KVM === "true";
+const ENABLE_KVM = process.env.SESSION_ENABLE_KVM !== "false";
 const MAX_APK_BYTES = 256 * 1024 * 1024;
 const sessions = new Map();
 let pendingSessions = 0;
