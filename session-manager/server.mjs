@@ -6,7 +6,7 @@ import { URL, pathToFileURL } from "node:url";
 
 function boundedInteger(name, fallback, min, max) {
   const raw = process.env[name] || String(fallback);
-  if (!/^\\d+$/.test(raw)) throw new Error(`${name} must be an integer from ${min} to ${max}`);
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be an integer from ${min} to ${max}`);
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(`${name} must be an integer from ${min} to ${max}`);
   return value;
@@ -229,8 +229,8 @@ server.on("upgrade", (req, socket, head) => {
   socket.on("error", () => upstream.destroy());
 });
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (!SECRET) {
-    console.error("SESSION_OWNER_HMAC_SECRET is required");
+  if (SECRET.length < 32) {
+    console.error("SESSION_OWNER_HMAC_SECRET must contain at least 32 characters");
     process.exitCode = 1;
   } else {
     recoverSessions().then(() => {
@@ -241,7 +241,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     const sweeper = setInterval(() => {
       for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
-    for (const [key, record] of requestCounts) if (Date.now() - record.start > 120_000) requestCounts.delete(key);
+      for (const [key, record] of requestCounts) if (Date.now() - record.start > 120_000) requestCounts.delete(key);
     }, 15_000);
     sweeper.unref();
     process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
