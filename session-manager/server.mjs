@@ -45,11 +45,11 @@ const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
 const CPU = process.env.SESSION_CPU_LIMIT || "4";
 const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
 const ENABLE_KVM = process.env.SESSION_ENABLE_KVM === "true";
-const sessions = new Map();
+const sessions = new Map();\nlet pendingSessions = 0;
 const locks = new Map();
 const requestCounts = new Map();
 
-export function ownerDigest(owner, secret = SECRET) {
+export function hasSessionCapacity(activeCount, pendingCount, maxSessions) {\n  return activeCount + pendingCount < maxSessions;\n}\n\nexport function ownerDigest(owner, secret = SECRET) {
   if (!owner || !secret) throw new Error("Authenticated owner and HMAC secret are required");
   return crypto.createHmac("sha256", secret).update(owner.toLowerCase()).digest("hex");
 }
@@ -134,44 +134,53 @@ function waitForPort(port, timeoutMs = 45_000) {
 }
 async function createSession(ownerHash) {
   if (!IMAGE) throw new Error("SESSION_EMULATOR_IMAGE is not configured");
-  if (sessions.size >= MAX_SESSIONS) throw new Error("The emulator session capacity is full");
-  const id = crypto.randomUUID();
-  const name = `ea-session-${id}`;
-  const networkName = `ea-net-${id}`;
-  const createdAt = Date.now();
-  const expiresAt = createdAt + TTL_MS;
-  const args = [
-    "run", "--detach", "--rm", "--name", name,
-    "--label", "emulator-android.managed=true",
-    "--label", `emulator-android.session-id=${id}`,
-    "--label", `emulator-android.owner-hash=${ownerHash}`,
-    "--label", `emulator-android.expires-at=${expiresAt}`,
-    "--label", `emulator-android.created-at=${createdAt}`,
-    "--label", `emulator-android.network=${networkName}`,
-    "--network", networkName,
-    "--publish", `127.0.0.1::${CONTAINER_PORT}`,
-    "--memory", MEMORY, "--cpus", CPU, "--pids-limit", PIDS,
-    "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
-  ];
-  if (ENABLE_KVM) args.push("--device", "/dev/kvm:/dev/kvm:rwm");
-  if (ICE_SERVERS_JSON) args.push("--env", `WEBRTC_ICE_SERVERS_JSON=${ICE_SERVERS_JSON}`);
-  args.push(IMAGE);
-  await runDocker(["network", "create", "--driver", "bridge", "--label", "emulator-android.managed=true", networkName]);
-  let containerId = "";
+  if (!hasSessionCapacity(sessions.size, pendingSessions, MAX_SESSIONS)) {
+    throw new Error("The emulator session capacity is full");
+  }
+  // Reserve capacity before the first asynchronous Docker operation so requests
+  // from different owners cannot all pass the global limit concurrently.
+  pendingSessions++;
   try {
-    containerId = await runDocker(args);
-    const mapping = await runDocker(["port", containerId, `${CONTAINER_PORT}/tcp`]);
-    const match = mapping.match(/127\.0\.0\.1:(\d+)/);
-    if (!match) throw new Error("Docker did not publish the gateway on loopback");
-    const hostPort = Number(match[1]);
-    await waitForPort(hostPort);
-    const session = { id, name, networkName, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
-    sessions.set(id, session);
-    return session;
-  } catch (error) {
-    if (containerId) await runDocker(["stop", containerId]).catch(() => {});
-    await runDocker(["network", "rm", networkName]).catch(() => {});
-    throw error;
+    const id = crypto.randomUUID();
+    const name = `ea-session-${id}`;
+    const networkName = `ea-net-${id}`;
+    const createdAt = Date.now();
+    const expiresAt = createdAt + TTL_MS;
+    const args = [
+      "run", "--detach", "--rm", "--name", name,
+      "--label", "emulator-android.managed=true",
+      "--label", `emulator-android.session-id=${id}`,
+      "--label", `emulator-android.owner-hash=${ownerHash}`,
+      "--label", `emulator-android.expires-at=${expiresAt}`,
+      "--label", `emulator-android.created-at=${createdAt}`,
+      "--label", `emulator-android.network=${networkName}`,
+      "--network", networkName,
+      "--publish", `127.0.0.1::${CONTAINER_PORT}`,
+      "--memory", MEMORY, "--cpus", CPU, "--pids-limit", PIDS,
+      "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
+    ];
+    if (ENABLE_KVM) args.push("--device", "/dev/kvm:/dev/kvm:rwm");
+    if (ICE_SERVERS_JSON) args.push("--env", `WEBRTC_ICE_SERVERS_JSON=${ICE_SERVERS_JSON}`);
+    args.push(IMAGE);
+    await runDocker(["network", "create", "--driver", "bridge", "--label", "emulator-android.managed=true", networkName]);
+    let containerId = "";
+    try {
+      containerId = await runDocker(args);
+      const mapping = await runDocker(["port", containerId, `${CONTAINER_PORT}/tcp`]);
+      const match = mapping.match(/127\.0\.0\.1:(\d+)/);
+      if (!match) throw new Error("Docker did not publish the gateway on loopback");
+      const hostPort = Number(match[1]);
+      await waitForPort(hostPort);
+      const session = { id, name, networkName, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
+      sessions.set(id, session);
+      return session;
+    } catch (error) {
+      if (containerId) await runDocker(["stop", containerId]).catch(() => {});
+      await runDocker(["network", "rm", networkName]).catch(() => {});
+      throw error;
+    }
+  } finally {
+    pendingSessions--;
   }
 }
 async function stopSession(session) {
