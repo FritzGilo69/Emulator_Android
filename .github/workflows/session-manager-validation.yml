@@ -29,6 +29,7 @@ jobs:
           node --check session-manager/server.mjs
           bash -n session-manager/start-emulator-webrtc.sh
           python3 -m py_compile session-manager/patches/enable-ice-servers.py
+          python3 -m unittest discover -s session-manager/patches -p 'test_*.py' -v
           grep -Fq 'ARG GOOGLE_EMULATOR_SCRIPTS_REF=' session-manager/Dockerfile
           grep -Fq 'EXPOSE 8080' session-manager/Dockerfile
           grep -Fq 'enable-ice-servers.py' session-manager/Dockerfile
