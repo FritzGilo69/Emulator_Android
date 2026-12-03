@@ -31,7 +31,7 @@ jobs:
           python3 -m py_compile session-manager/patches/enable-ice-servers.py
           grep -Fq 'ARG GOOGLE_EMULATOR_SCRIPTS_REF=' session-manager/Dockerfile
           grep -Fq 'EXPOSE 8080' session-manager/Dockerfile
-          grep -Fq 'WEBRTC_ICE_SERVERS_JSON' session-manager/Dockerfile
+          grep -Fq 'enable-ice-servers.py' session-manager/Dockerfile
           grep -Fq 'SESSION_WEBRTC_ICE_SERVERS_JSON' session-manager/server.mjs
       - name: Run session manager unit tests
         working-directory: session-manager
