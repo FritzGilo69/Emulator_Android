@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Emulator } from "android-emulator-webrtc";
+import { Emulator } from "android-emulator-webrtc/dist/index.js";
 
 const initialGps = { latitude: "37.422", longitude: "-122.0841", altitude: "0", heading: "0", speed: "0" };
 
