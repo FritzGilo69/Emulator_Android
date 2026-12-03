@@ -87,6 +87,8 @@ server {
     }
 
     location / {
+        auth_request /_oauth2_auth;
+        error_page 401 = /oauth2/sign_in;
         try_files $uri $uri/ /index.html;
     }
 }
