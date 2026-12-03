@@ -125,13 +125,18 @@ function waitForGateway(port, timeoutMs = 120_000) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
     let settled = false;
+    let retryScheduled = false;
     const retry = () => {
-      if (settled) return;
+      if (settled || retryScheduled) return;
       if (Date.now() - started >= timeoutMs) {
         settled = true;
         reject(new Error("Android emulator gateway did not report booted=true before timeout"));
       } else {
-        setTimeout(probe, 1000);
+        retryScheduled = true;
+        setTimeout(() => {
+          retryScheduled = false;
+          probe();
+        }, 1000);
       }
     };
     const probe = () => {
