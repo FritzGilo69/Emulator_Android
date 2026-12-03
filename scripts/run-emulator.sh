@@ -47,10 +47,11 @@ version_gt() {
   return 1
 }
 BUILD_TOOLS_DIR=""
-while IFS= read -r candidate; do
-  candidate="${candidate##*/}"
+for build_tools_path in "$SDK_ROOT"/build-tools/*; do
+  [[ -d "$build_tools_path" ]] || continue
+  candidate="${build_tools_path##*/}"
   if [[ -z "$BUILD_TOOLS_DIR" ]] || version_gt "$candidate" "$BUILD_TOOLS_DIR"; then BUILD_TOOLS_DIR="$candidate"; fi
-done < <(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
+done
 AAPT="$SDK_ROOT/build-tools/$BUILD_TOOLS_DIR/aapt"
 [[ -x "$AAPT" ]] || { echo "Install Android SDK Build-Tools (aapt missing)." >&2; exit 2; }
 APP_ID=""
