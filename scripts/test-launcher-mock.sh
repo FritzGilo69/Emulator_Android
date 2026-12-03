@@ -60,7 +60,7 @@ ADB
 cat > "$BIN/avdmanager" <<'AVDMANAGER'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "create" && "${2:-}" == "avd" ]]; then
-  printf '%s\\n' "$*" > "$MOCK_AVDMANAGER_LOG"
+  printf '%s\n' "$*" > "$MOCK_AVDMANAGER_LOG"
   exit 0
 fi
 echo "Unexpected avdmanager invocation: $*" >&2
