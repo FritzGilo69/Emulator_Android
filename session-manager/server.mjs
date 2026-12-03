@@ -88,10 +88,23 @@ function waitForPort(port, timeoutMs = 45_000) {
   return new Promise((resolve, reject) => {
     const probe = () => {
       const socket = net.connect({ host: "127.0.0.1", port });
+      let finished = false;
+      const retry = () => {
+        if (finished) return;
+        finished = true;
+        socket.destroy();
+        if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout"));
+        else setTimeout(probe, 500);
+      };
       socket.setTimeout(1500);
-      socket.once("connect", () => { socket.destroy(); resolve(); });
-      socket.once("error", () => { socket.destroy(); if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout")); else setTimeout(probe, 500); });
-      socket.once("timeout", () => { socket.destroy(); if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout")); else setTimeout(probe, 500); });
+      socket.once("connect", () => {
+        if (finished) return;
+        finished = true;
+        socket.destroy();
+        resolve();
+      });
+      socket.once("error", retry);
+      socket.once("timeout", retry);
     };
     probe();
   });
