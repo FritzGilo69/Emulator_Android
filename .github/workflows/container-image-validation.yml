@@ -58,8 +58,10 @@ jobs:
             docker network rm "$NETWORK" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
+          test -c /dev/kvm || { echo "This runner does not expose /dev/kvm; x86_64 Android boot cannot be validated."; exit 1; }
           docker network create "$NETWORK"
           docker run --detach --name "$CONTAINER" --network "$NETWORK" --shm-size=2g \
+            --device /dev/kvm:/dev/kvm:rwm \
             --memory=4g --cpus=4 --pids-limit=4096 \
             --security-opt no-new-privileges --cap-drop ALL \
             --publish 127.0.0.1:18080:8080 \
