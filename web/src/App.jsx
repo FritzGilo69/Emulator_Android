@@ -17,6 +17,9 @@ export default function App() {
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [session, setSession] = useState(null);
   const [sessionBusy, setSessionBusy] = useState(false);
+  const [apkFile, setApkFile] = useState(null);
+  const [apkBusy, setApkBusy] = useState(false);
+  const [apkMessage, setApkMessage] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,6 +74,34 @@ export default function App() {
       setError(err?.message || String(err));
     } finally {
       setSessionBusy(false);
+    }
+  }
+
+  async function uploadApk(event) {
+    event.preventDefault();
+    if (!session?.id || !apkFile) return;
+    if (apkFile.size === 0 || apkFile.size > 256 * 1024 * 1024) {
+      setApkMessage("Choose a non-empty APK no larger than 256 MiB.");
+      return;
+    }
+    setApkBusy(true);
+    setApkMessage("Uploading and installing APK…");
+    try {
+      const response = await fetch("/control/sessions/" + session.id + "/apk", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": apkFile.type || "application/vnd.android.package-archive" },
+        body: apkFile
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "APK install failed (" + response.status + ")");
+      setApkMessage("Installed successfully (" + Math.round(data.bytes / 1024) + " KiB). Open the app from the emulator's app launcher.");
+      setApkFile(null);
+      event.target.reset();
+    } catch (err) {
+      setApkMessage(err?.message || String(err));
+    } finally {
+      setApkBusy(false);
     }
   }
 
@@ -213,6 +244,16 @@ export default function App() {
             {connected && <button className="secondary-button" type="button" onClick={disconnect}>End session</button>}
             {error && <p className="error-message" role="alert">{error}</p>}
           </form>
+
+          <section className="panel apk-panel">
+            <div className="panel-heading"><div><strong>Install an APK</strong><span>Upload an app to this isolated device</span></div></div>
+            <form onSubmit={uploadApk}>
+              <label>APK file<input type="file" accept=".apk,application/vnd.android.package-archive" onChange={(event) => { setApkFile(event.target.files?.[0] || null); setApkMessage(""); }} disabled={!session || apkBusy} /></label>
+              <p className="security-note">APK uploads are limited to 256 MiB and are installed only into your active isolated session. Split APK sets are not supported by this uploader yet.</p>
+              <button className="primary-button" type="submit" disabled={!session || !apkFile || apkBusy}>{apkBusy ? "Installing APK…" : "Upload and install"}</button>
+              {apkMessage && <p className="security-note" role="status">{apkMessage}</p>}
+            </form>
+          </section>
 
           <section className="panel gps-panel">
             <div className="panel-heading"><div><strong>Mock location</strong><span>Send GPS coordinates to the device</span></div></div>
