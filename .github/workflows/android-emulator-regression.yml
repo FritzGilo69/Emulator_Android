@@ -12,7 +12,7 @@ on:
         description: "Branch, tag, or commit"
         required: true
         type: string
-        default: "4d4dac145803dd21ab2b85295cdda361b4b18573"
+        default: "main"
       gradle_module:
         description: "Gradle application module directory"
         required: true
@@ -120,6 +120,10 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      source_repo_token:
+        description: "Optional token with read access to a private source repository"
+        required: false
 
 permissions:
   contents: read
@@ -141,6 +145,7 @@ jobs:
           repository: ${{ inputs.source_repository }}
           ref: ${{ inputs.source_ref }}
           path: source
+          token: ${{ secrets.source_repo_token || secrets.repository_read_token || github.token }}
           persist-credentials: false
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -183,9 +188,17 @@ jobs:
           set -euo pipefail
           AAPT="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/apksigner"
-          mapfile -t CANDIDATES < <(find "$MODULE/build/outputs/apk" -type f -name '*.apk' ! -path '*/androidTest/*' | awk -v variant="/$VARIANT/" 'index($0, variant) {print}' | sort)
+          VARIANT_PATH="$(printf '%s' "$VARIANT" | sed -E 's/([a-z0-9])([A-Z])/\\1\\/\\2/g' | tr '[:upper:]' '[:lower:]')"
+          OUTPUT_DIR="$MODULE/build/outputs/apk"
+          if [ ! -d "$OUTPUT_DIR" ]; then
+            echo "APK output directory does not exist: $OUTPUT_DIR"
+            exit 1
+          fi
+          mapfile -t CANDIDATES < <(find "$OUTPUT_DIR" -type f -name '*.apk' ! -path '*/androidTest/*' | awk -v variant="/$VARIANT_PATH/" 'index(tolower($0), tolower(variant)) {print}' | sort)
           if [ "${#CANDIDATES[@]}" -eq 0 ]; then
-            mapfile -t CANDIDATES < <(find "$MODULE/build/outputs/apk" -type f -name '*.apk' ! -path '*/androidTest/*' | sort)
+            echo "No APK files found for variant '$VARIANT' (expected output path segment '$VARIANT_PATH'). Refusing to mix APKs from other variants."
+            find "$OUTPUT_DIR" -type f -name '*.apk' ! -path '*/androidTest/*' -print
+            exit 1
           fi
           APK_FILES=()
           ACTUAL_APP_ID=""
@@ -254,6 +267,18 @@ jobs:
               adb install-multiple -r "${APK_FILES[@]}"
             fi
             adb shell pm grant "$APP_ID" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+
+            if [ "$RUN_INSTRUMENTATION" = "true" ]; then
+              (
+                cd source
+                chmod +x ./gradlew 2>/dev/null || true
+                if [ -x ./gradlew ]; then
+                  ./gradlew --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+                else
+                  gradle --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+                fi
+              )
+            fi
             if [ -n "$RUNTIME_PERMISSIONS" ]; then
               IFS=',' read -ra PERMISSIONS <<< "$RUNTIME_PERMISSIONS"
               for PERMISSION in "${PERMISSIONS[@]}"; do
@@ -281,17 +306,6 @@ jobs:
               adb pull /sdcard/apk-ui-session.mp4 emulator-evidence/apk-ui-session.mp4 >/dev/null
               test -s emulator-evidence/apk-ui-session.mp4
             fi
-            if [ "$RUN_INSTRUMENTATION" = "true" ]; then
-              cd source
-              chmod +x ./gradlew 2>/dev/null || true
-              if [ -x ./gradlew ]; then
-                ./gradlew --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
-              else
-                gradle --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
-              fi
-              cd ..
-            fi
-
             if [ "$TEST_SHARE" = "true" ]; then
               SHARE_URL="https://example.com/emulator-share-check"
               adb shell am force-stop "$APP_ID"
