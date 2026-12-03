@@ -39,10 +39,25 @@ on:
         type: boolean
         default: false
       capture_ui:
-        description: "Capture emulator screenshots and a short screen recording"
+        description: "Capture emulator screenshots, UI hierarchy, and screen recording"
         required: true
         type: boolean
         default: true
+      emulator_api_level:
+        description: "Android emulator API level"
+        required: true
+        type: number
+        default: 35
+      emulator_profile:
+        description: "Android emulator hardware profile"
+        required: true
+        type: string
+        default: "pixel_2"
+      run_instrumentation_tests:
+        description: "Run connected Android instrumentation tests if configured in the app"
+        required: true
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       source_repository:
@@ -74,6 +89,18 @@ on:
         required: false
         type: boolean
         default: true
+      emulator_api_level:
+        required: false
+        type: number
+        default: 35
+      emulator_profile:
+        required: false
+        type: string
+        default: "pixel_2"
+      run_instrumentation_tests:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -106,7 +133,8 @@ jobs:
       - name: Install Android SDK and emulator image
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
+          API_LEVEL="${{ inputs.emulator_api_level }}"
+          sdkmanager "platform-tools" "platforms;android-${API_LEVEL}" "build-tools;${API_LEVEL}.0.0" "emulator" "system-images;android-${API_LEVEL};google_apis;x86_64"
       - name: Build APK and run JVM unit tests
         env:
           MODULE: ${{ inputs.gradle_module }}
@@ -125,11 +153,19 @@ jobs:
         env:
           MODULE: ${{ inputs.gradle_module }}
           VARIANT: ${{ inputs.build_variant }}
+          APP_ID: ${{ inputs.application_id }}
+          API_LEVEL: ${{ inputs.emulator_api_level }}
         working-directory: source
         run: |
           set -euo pipefail
-          APK="$(find "$MODULE/build/outputs/apk/$VARIANT" -maxdepth 1 -type f -name '*.apk' ! -name '*androidTest*' | head -n 1)"
+          APK="$(find "$MODULE/build/outputs/apk/$VARIANT" -maxdepth 1 -type f -name '*.apk' ! -name '*androidTest*' | sort | head -n 1)"
           test -n "$APK" && test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/apksigner"
+          ACTUAL_APP_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name=\x27\([^\x27]*\)\x27.*/\1/p" | head -n 1)"
+          test -n "$ACTUAL_APP_ID"
+          if [ "$ACTUAL_APP_ID" != "$APP_ID" ]; then echo "Configured application_id $APP_ID does not match APK package $ACTUAL_APP_ID"; exit 1; fi
+          "$APKSIGNER" verify "$APK"
           echo "path=source/$APK" >> "$GITHUB_OUTPUT"
       - name: Boot emulator and run APK smoke tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -139,25 +175,52 @@ jobs:
           TEST_SHARE: ${{ inputs.test_share_intent }}
           TEST_VIEW: ${{ inputs.test_view_intent }}
           CAPTURE_UI: ${{ inputs.capture_ui }}
+          RUN_INSTRUMENTATION: ${{ inputs.run_instrumentation_tests }}
+          MODULE: ${{ inputs.gradle_module }}
+          VARIANT: ${{ inputs.build_variant }}
         with:
-          api-level: 35
+          api-level: ${{ inputs.emulator_api_level }}
           target: google_apis
           arch: x86_64
-          profile: pixel_2
+          profile: ${{ inputs.emulator_profile }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: |
             set -euo pipefail
             test -s "$APK_PATH"
+            mkdir -p emulator-evidence
+            capture_ui_state() {
+              local label="$1"
+              if [ "$CAPTURE_UI" = "true" ]; then
+                adb exec-out screencap -p > "emulator-evidence/$label.png" || true
+                adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+                adb pull /sdcard/window.xml "emulator-evidence/$label.xml" >/dev/null 2>&1 || true
+              fi
+            }
+            collect_failure_evidence() {
+              local code=$?
+              adb logcat -d -t 12000 > emulator-evidence/emulator-logcat.txt 2>/dev/null || true
+              capture_ui_state failure
+              return "$code"
+            }
+            trap collect_failure_evidence EXIT
             adb install -r "$APK_PATH"
             adb shell monkey -p "$APP_ID" 1
             sleep 5
             adb shell pidof "$APP_ID" >/dev/null
+            adb shell dumpsys activity activities > emulator-evidence/launch-activity.txt
+            adb shell dumpsys window windows > emulator-evidence/launch-window.txt
+            capture_ui_state launch
             if [ "$CAPTURE_UI" = "true" ]; then
-              adb exec-out screencap -p > apk-ui-launch.png
-              (adb shell screenrecord --time-limit 15 /sdcard/apk-ui-session.mp4 >/dev/null 2>&1 &) 
-              sleep 16
-              adb pull /sdcard/apk-ui-session.mp4 apk-ui-session.mp4 >/dev/null
+              adb shell screenrecord --time-limit 12 /sdcard/apk-ui-session.mp4 >/dev/null 2>&1
+              adb pull /sdcard/apk-ui-session.mp4 emulator-evidence/apk-ui-session.mp4 >/dev/null
+              test -s emulator-evidence/apk-ui-session.mp4
+            fi
+            if [ "$RUN_INSTRUMENTATION" = "true" ]; then
+              cd source
+              chmod +x ./gradlew 2>/dev/null || true
+              ./gradlew --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+              cd ..
             fi
 
             if [ "$TEST_SHARE" = "true" ]; then
@@ -165,9 +228,14 @@ jobs:
               adb shell am force-stop "$APP_ID"
               adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID"
               sleep 2
-              adb shell dumpsys activity activities > share-activity.txt
-              grep -Fq "$APP_ID" share-activity.txt
-              if [ "$CAPTURE_UI" = "true" ]; then adb exec-out screencap -p > apk-ui-share.png; fi
+              SHARE_RESULT="$(adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID" 2>&1)"
+              printf "%s\\n" "$SHARE_RESULT" > emulator-evidence/share-result.txt
+              printf "%s" "$SHARE_RESULT" | grep -q "Status: ok"
+              printf "%s" "$SHARE_RESULT" | grep -Fq "$APP_ID/"
+              sleep 2
+              adb shell pidof "$APP_ID" >/dev/null
+              adb shell dumpsys activity activities > emulator-evidence/share-activity.txt
+              capture_ui_state share
             fi
 
             if [ "$TEST_VIEW" = "true" ]; then
@@ -175,15 +243,24 @@ jobs:
               adb shell am force-stop "$APP_ID"
               adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID"
               sleep 2
-              adb shell dumpsys activity activities > view-activity.txt
-              grep -Fq "$APP_ID" view-activity.txt
-              if [ "$CAPTURE_UI" = "true" ]; then adb exec-out screencap -p > apk-ui-view.png; fi
+              VIEW_RESULT="$(adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID" 2>&1)"
+              printf "%s\\n" "$VIEW_RESULT" > emulator-evidence/view-result.txt
+              printf "%s" "$VIEW_RESULT" | grep -q "Status: ok"
+              printf "%s" "$VIEW_RESULT" | grep -Fq "$APP_ID/"
+              sleep 2
+              adb shell pidof "$APP_ID" >/dev/null
+              adb shell dumpsys activity activities > emulator-evidence/view-activity.txt
+              capture_ui_state view
             fi
 
-            adb logcat -d -t 8000 > emulator-logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: $APP_ID" emulator-logcat.txt; then
+            adb logcat -d -t 12000 > emulator-evidence/emulator-logcat.txt
+            if grep -E "FATAL EXCEPTION|Process: $APP_ID" emulator-evidence/emulator-logcat.txt; then
               exit 1
             fi
+            adb shell dumpsys activity activities > emulator-evidence/final-activity.txt
+            adb shell dumpsys window windows > emulator-evidence/final-window.txt
+            capture_ui_state final
+            trap - EXIT
       - name: Upload APK and emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -191,9 +268,5 @@ jobs:
           name: android-emulator-regression-${{ github.run_id }}
           path: |
             source/**/build/outputs/apk/**/*.apk
-            share-activity.txt
-            view-activity.txt
-            emulator-logcat.txt
-            apk-ui-*.png
-            apk-ui-*.mp4
+            emulator-evidence/**
           if-no-files-found: warn
