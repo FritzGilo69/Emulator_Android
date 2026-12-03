@@ -1,23 +1,51 @@
-# Android Emulator Regression
+# Android APK Emulator Regression
 
-This repository owns the isolated Android emulator test harness for [`FritzGilo69/android_video_downloader`](https://github.com/FritzGilo69/android_video_downloader).
+This repository is the central Android APK test runner. It can build and simulate Android apps from other GitHub repositories, rather than being tied to one downloader app.
 
-## What it checks
+## Test any Android app
 
-- Builds the pinned downloader source and runs its JVM unit-test task.
-- Boots an Android 15 (API 35) Pixel 2 virtual device.
-- Installs the APK and verifies a cold launch.
-- Exercises Android `ACTION_SEND` share-text and `ACTION_VIEW` URL handoff, checking that the URL appears in the app UI.
-- Captures logcat and uploads the APK and emulator evidence even when a test fails.
+Open **Actions → Android APK Emulator Regression → Run workflow** and provide:
+- `source_repository`: GitHub owner/repo
+- `source_ref`: branch, tag, or commit SHA
+- `gradle_module`: application module (usually `app`)
+- `build_variant`: usually `debug`
+- `application_id`: the app's Gradle `applicationId`
+- Optional share/view intent checks, enabled only if the app supports those intents
 
-## Run
+The runner checks out that exact source revision, runs the matching JVM unit-test and APK assembly Gradle tasks, installs the APK on an Android 15 (API 35) Pixel 2 emulator, cold-launches it, verifies the process remains alive, optionally exercises share/view intents, and uploads the APK and logs.
 
-Open **Actions → Android Emulator Regression → Run workflow**. Pushes to `main` also trigger the workflow.
+## Automatically call this from each Android app repository
 
-## Updating the app under test
+Add a caller workflow to an app repository so its commits can trigger the central emulator:
 
-The workflow checks out a pinned downloader commit for reproducibility. Update the `ref` under **Checkout downloader under test** in `.github/workflows/android-emulator-regression.yml` whenever you want to test a newer app revision.
+```yaml
+name: Central Android emulator test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-## Scope and limitations
+jobs:
+  emulator:
+    uses: FritzGilo69/Emulator_Android/.github/workflows/android-emulator-regression.yml@main
+    with:
+      source_repository: ${{ github.repository }}
+      source_ref: ${{ github.sha }}
+      gradle_module: app
+      build_variant: debug
+      application_id: com.example.yourapp
+      test_share_intent: false
+      test_view_intent: false
+```
 
-This is an emulator smoke/regression harness, not a complete end-to-end validation of every downloader provider. The current checks do not prove successful third-party video extraction, every quality/audio option, trim accuracy, long-running background downloads, or physical-device compatibility. Add controlled test media and provider-specific test cases for those areas.
+Change the module, variant, package ID, and optional intent checks to match each app. Private source repositories need a checkout token with read access; the default workflow is configured for public repositories.
+
+## Default app
+
+Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d4dac145803dd21ab2b85295cdda361b4b18573`. This is only a default example; any compatible Android Gradle repository can be selected.
+
+## What the baseline does not prove
+
+This is a reusable smoke-test baseline, not a claim that every app feature is fully tested. It covers build/unit-test tasks, installation, cold launch, process survival, and optional intent routing. App-specific UI, permissions, networking, authentication, purchases, media extraction, notifications, background execution, persistence, and device compatibility require dedicated tests and controlled test data. Projects needing a different Java/Gradle/SDK setup may need workflow adjustments.
+
+Each run uploads the APK and emulator evidence, including logs when a test fails.
