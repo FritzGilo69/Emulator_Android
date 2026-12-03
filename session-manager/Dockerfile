@@ -25,7 +25,7 @@ RUN mkdir -p /opt/python \
 ADD https://github.com/google/android-emulator-container-scripts/archive/${GOOGLE_EMULATOR_SCRIPTS_REF}.tar.gz /tmp/google-emulator-scripts.tar.gz
 RUN mkdir -p /tmp/google-emulator-container-scripts \
     && tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1 \
-    && PROTO_DIR="$(find /android/sdk -type f -name rtc_service_v2.proto -printf '%h\\n' -quit)" \
+    && PROTO_DIR="$(find /android/sdk -type f -name rtc_service_v2.proto -printf '%h\n' -quit)" \
     && test -n "$PROTO_DIR" \
     && test -s "$PROTO_DIR/emulator_controller.proto" \
     && test -s "$PROTO_DIR/ice_config.proto" \
