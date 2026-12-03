@@ -77,6 +77,7 @@ export default function App() {
   const auth = useMemo(() => token.trim() ? ({
     authHeader: () => ({ Authorization: `Bearer ${token.trim()}` }),
     unauthorized: () => {
+      setConnected(false);
       setState("disconnected");
       setError("Gateway rejected the session token. Re-authenticate and reconnect.");
     }
@@ -161,6 +162,7 @@ export default function App() {
                     if (next === "connected") setError("");
                   }}
                   onError={(err) => {
+                    setConnected(false);
                     setError(err?.message || String(err));
                     setState("disconnected");
                   }}
@@ -199,7 +201,7 @@ export default function App() {
                   <button className="secondary-button" type="button" onClick={stopIsolatedSession} disabled={sessionBusy || connected}>Stop isolated emulator</button>
                 </>
               ) : (
-                <button className="secondary-button" type="button" onClick={startIsolatedSession} disabled={sessionBusy}>
+                <button className="secondary-button" type="button" onClick={startIsolatedSession} disabled={sessionBusy || connected}>
                   {sessionBusy ? "Starting isolated emulator…" : "Create isolated emulator session"}
                 </button>
               )}
@@ -234,8 +236,8 @@ export default function App() {
           </section>
 
           <section className="notice-panel">
-            <strong>Gateway required</strong>
-            <p>This web client does not start an emulator by itself. Start the Android Emulator and its WebRTC gateway first. Never expose the emulator's native gRPC port directly to the internet.</p>
+            <strong>Emulator session</strong>
+            <p>Create an isolated emulator session above, or connect to a separately managed gateway. Remote access must use authenticated HTTPS and must never expose the emulator's native gRPC port directly to the internet.</p>
           </section>
         </aside>
       </section>
