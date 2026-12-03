@@ -7,7 +7,7 @@ A central, reusable Android APK build and emulator test runner. It accepts app p
 Open **Actions → Android APK Emulator Regression → Run workflow** and provide:
 
 - `source_repository`: GitHub owner/repo
-- `source_ref`: branch, tag, or commit SHA
+- `source_ref`: branch, tag, or commit SHA (manual default: `main`)
 - `gradle_module`: application module (usually `app`)
 - `build_variant`: usually `debug`
 - `application_id`: optional expected package ID; leave blank to auto-detect it from the built APK
@@ -63,7 +63,7 @@ jobs:
       expected_ui_text: "Welcome,Sign in" # optional launch-screen assertions
 ```
 
-Change the module, variant, package ID, emulator configuration, and intent checks to match each app. Enable instrumentation only when the project has a working connected Android test setup. Private source repositories need a checkout token with read access; the default workflow is configured for public repositories.
+Change the module, variant, package ID, emulator configuration, and intent checks to match each app. Enable instrumentation only when the project has a working connected Android test setup. For private source repositories, pass a read-only token as the reusable workflow secret `source_repo_token` (for example, `secrets: source_repo_token: ${{ secrets.REPOSITORY_READ_TOKEN }}`). For a manual run, configure the repository secret `repository_read_token`; never paste a token into a workflow input. The workflow now selects only APKs from the requested variant path and fails rather than mixing outputs from unrelated variants. Instrumentation tests run after install/permission setup and before the launch/intent smoke checks.
 
 ## Default app
 
