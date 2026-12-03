@@ -205,10 +205,12 @@ const server = http.createServer(async (req, res) => {
   }
   const stopMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})$/i);
   if (stopMatch && req.method === "DELETE") {
-    const session = sessions.get(stopMatch[1]);
-    if (!session || session.ownerHash !== ownerHash) return send(res, 404, { error: "Session not found" });
-    try { await stopSession(session); return send(res, 200, { stopped: true }); }
-    catch (error) { return send(res, 502, { error: error.message }); }
+    return lockFor(ownerHash, async () => {
+      const session = sessions.get(stopMatch[1]);
+      if (!session || session.ownerHash !== ownerHash) return send(res, 404, { error: "Session not found" });
+      try { await stopSession(session); return send(res, 200, { stopped: true }); }
+      catch (error) { return send(res, 502, { error: error.message }); }
+    }).catch(error => send(res, 500, { error: error.message }));
   }
   const route = parseSessionPath(url.pathname);
   if (route) {
