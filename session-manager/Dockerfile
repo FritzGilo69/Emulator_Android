@@ -15,7 +15,7 @@ ADD https://github.com/astral-sh/python-build-standalone/releases/download/${PYT
 RUN mkdir -p /opt/python \
     && tar -xzf /tmp/python-standalone.tar.gz -C /opt/python --strip-components=1 \
     && rm /tmp/python-standalone.tar.gz \
-    && PYTHON_BIN="$(find /opt/python -type f -name python3.12 -print -quit)" \
+    && PYTHON_BIN="$(find /opt/python -name python3.12 -print -quit)" \
     && test -n "$PYTHON_BIN" \
     && chmod 0755 "$PYTHON_BIN" \
     && "$PYTHON_BIN" --version \
