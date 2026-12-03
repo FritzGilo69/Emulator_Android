@@ -101,7 +101,7 @@ async function createSession(ownerHash) {
     "--label", "emulator-android.managed=true",
     "--label", `emulator-android.session-id=${id}`,
     "--label", `emulator-android.owner-hash=${ownerHash}`,
-    "--label", `emulator-android.expires-at=${expiresAt}`,
+    "--label", `emulator-android.expires-at=${expiresAt}`,\n    "--label", `emulator-android.created-at=${createdAt}`,
     "--publish", `127.0.0.1::${CONTAINER_PORT}`,
     "--memory", MEMORY, "--cpus", CPU, "--pids-limit", PIDS,
     "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
@@ -147,7 +147,7 @@ async function recoverSessions() {
   }
 }
 function proxyRequest(req, res, session, path) {
-  const proxy = http.request({ hostname: "127.0.0.1", port: session.hostPort, method: req.method, path, headers: { ...req.headers, host: `127.0.0.1:${session.hostPort}`, "x-authenticated-user": undefined } }, upstream => {
+  const proxy = http.request({ hostname: "127.0.0.1", port: session.hostPort, method: req.method, path, headers: { ...Object.fromEntries(Object.entries(req.headers).filter(([key]) => key.toLowerCase() !== "x-authenticated-user")), host: `127.0.0.1:${session.hostPort}` } }, upstream => {
     res.writeHead(upstream.statusCode || 502, upstream.headers);
     upstream.pipe(res);
   });
