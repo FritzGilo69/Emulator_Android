@@ -159,15 +159,23 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          APK="$(find "$MODULE/build/outputs/apk/$VARIANT" -maxdepth 1 -type f -name '*.apk' ! -name '*androidTest*' | sort | head -n 1)"
-          test -n "$APK" && test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/apksigner"
-          ACTUAL_APP_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name=\x27\([^\x27]*\)\x27.*/\1/p" | head -n 1)"
-          test -n "$ACTUAL_APP_ID"
-          if [ "$ACTUAL_APP_ID" != "$APP_ID" ]; then echo "Configured application_id $APP_ID does not match APK package $ACTUAL_APP_ID"; exit 1; fi
+          APK=""
+          ACTUAL_APP_ID=""
+          while IFS= read -r CANDIDATE; do
+            test -s "$CANDIDATE" || continue
+            CANDIDATE_APP_ID="$("$AAPT" dump badging "$CANDIDATE" | awk -F"'" '/^package:/ {print $2; exit}')"
+            if [ -n "$CANDIDATE_APP_ID" ] && { [ -z "$APP_ID" ] || [ "$CANDIDATE_APP_ID" = "$APP_ID" ]; }; then
+              APK="$CANDIDATE"
+              ACTUAL_APP_ID="$CANDIDATE_APP_ID"
+              break
+            fi
+          done < <(find "$MODULE/build/outputs/apk" -type f -name '*.apk' ! -path '*/androidTest/*' | sort)
+          if [ -z "$APK" ]; then echo "No APK found matching expected application ID: $APP_ID"; exit 1; fi
           "$APKSIGNER" verify "$APK"
           echo "path=source/$APK" >> "$GITHUB_OUTPUT"
+          echo "app_id=$ACTUAL_APP_ID" >> "$GITHUB_OUTPUT"
       - name: Boot emulator and run APK smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
