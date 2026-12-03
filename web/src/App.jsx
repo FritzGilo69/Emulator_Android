@@ -26,6 +26,21 @@ export default function App() {
   function connect(event) {
     event.preventDefault();
     setError("");
+    let parsed;
+    try {
+      parsed = new URL(gateway.trim());
+    } catch {
+      setError("Enter a valid gateway URL.");
+      return;
+    }
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      setError("Gateway URL must use HTTP or HTTPS.");
+      return;
+    }
+    if (!["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) && parsed.protocol !== "https:") {
+      setError("Remote gateways must use HTTPS.");
+      return;
+    }
     setState("connecting");
     setConnected(true);
   }
@@ -82,8 +97,6 @@ export default function App() {
                   muted={muted}
                   volume={volume}
                   gps={gpsPayload}
-                  width={undefined}
-                  height={undefined}
                   onStateChange={(next) => setState(next)}
                   onError={(err) => setError(err?.message || String(err))}
                 />
