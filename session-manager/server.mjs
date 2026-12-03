@@ -1,0 +1,224 @@
+import http from "node:http";
+import net from "node:net";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { URL } from "node:url";
+
+const PORT = Number(process.env.SESSION_MANAGER_PORT || 8090);
+const CONTAINER_PORT = Number(process.env.SESSION_CONTAINER_PORT || 8080);
+const IMAGE = process.env.SESSION_EMULATOR_IMAGE || "";
+const SECRET = process.env.SESSION_OWNER_HMAC_SECRET || "";
+const DOCKER = process.env.DOCKER_BIN || "docker";
+const MAX_SESSIONS = Number(process.env.SESSION_MAX_ACTIVE || 8);
+const TTL_MS = Number(process.env.SESSION_TTL_MINUTES || 60) * 60_000;
+const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
+const CPU = process.env.SESSION_CPU_LIMIT || "4";
+const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
+const ENABLE_KVM = process.env.SESSION_ENABLE_KVM === "true";
+const sessions = new Map();
+const locks = new Map();
+const requestCounts = new Map();
+
+export function ownerDigest(owner, secret = SECRET) {
+  if (!owner || !secret) throw new Error("Authenticated owner and HMAC secret are required");
+  return crypto.createHmac("sha256", secret).update(owner.toLowerCase()).digest("hex");
+}
+export function parseSessionPath(pathname) {
+  const match = pathname.match(/^\/session\/([0-9a-f-]{36})(\/.*)?$/i);
+  if (!match) return null;
+  return { id: match[1], path: match[2] || "/" };
+}
+export function sessionIsExpired(session, now = Date.now()) {
+  return Number(session.expiresAt) <= now;
+}
+function runDocker(args, timeout = 120_000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(DOCKER, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "", done = false;
+    const timer = setTimeout(() => {
+      if (!done) { child.kill("SIGKILL"); reject(new Error("Docker command timed out")); done = true; }
+    }, timeout);
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", error => { if (!done) { done = true; clearTimeout(timer); reject(error); } });
+    child.on("close", code => {
+      if (done) return;
+      done = true; clearTimeout(timer);
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(stderr.trim() || `Docker exited with code ${code}`));
+    });
+  });
+}
+function lockFor(key, fn) {
+  const prior = locks.get(key) || Promise.resolve();
+  const next = prior.catch(() => {}).then(fn);
+  locks.set(key, next);
+  return next.finally(() => { if (locks.get(key) === next) locks.delete(key); });
+}
+function send(res, status, body) {
+  const data = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(data), "cache-control": "no-store" });
+  res.end(data);
+}
+function readOwner(req) {
+  const owner = String(req.headers["x-authenticated-user"] || "").trim();
+  if (!owner || owner.length > 320 || /[\r\n]/.test(owner)) return "";
+  return owner;
+}
+function checkRate(ownerHash) {
+  const now = Date.now();
+  const record = requestCounts.get(ownerHash) || { start: now, count: 0 };
+  if (now - record.start > 60_000) { record.start = now; record.count = 0; }
+  record.count++;
+  requestCounts.set(ownerHash, record);
+  return record.count <= 120;
+}
+function publicSession(session) {
+  return { id: session.id, state: session.state, createdAt: session.createdAt, expiresAt: session.expiresAt, gatewayPath: `/session/${session.id}` };
+}
+function waitForPort(port, timeoutMs = 45_000) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const probe = () => {
+      const socket = net.connect({ host: "127.0.0.1", port });
+      socket.setTimeout(1500);
+      socket.once("connect", () => { socket.destroy(); resolve(); });
+      socket.once("error", () => { socket.destroy(); if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout")); else setTimeout(probe, 500); });
+      socket.once("timeout", () => { socket.destroy(); if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout")); else setTimeout(probe, 500); });
+    };
+    probe();
+  });
+}
+async function createSession(ownerHash) {
+  if (!IMAGE) throw new Error("SESSION_EMULATOR_IMAGE is not configured");
+  if (sessions.size >= MAX_SESSIONS) throw new Error("The emulator session capacity is full");
+  const id = crypto.randomUUID();
+  const name = `ea-session-${id}`;
+  const createdAt = Date.now();
+  const expiresAt = createdAt + TTL_MS;
+  const args = [
+    "run", "--detach", "--rm", "--name", name,
+    "--label", "emulator-android.managed=true",
+    "--label", `emulator-android.session-id=${id}`,
+    "--label", `emulator-android.owner-hash=${ownerHash}`,
+    "--label", `emulator-android.expires-at=${expiresAt}`,
+    "--publish", `127.0.0.1::${CONTAINER_PORT}`,
+    "--memory", MEMORY, "--cpus", CPU, "--pids-limit", PIDS,
+    "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
+  ];
+  if (ENABLE_KVM) args.push("--device", "/dev/kvm:/dev/kvm:rwm");
+  args.push(IMAGE);
+  const containerId = await runDocker(args);
+  try {
+    const mapping = await runDocker(["port", containerId, `${CONTAINER_PORT}/tcp`]);
+    const match = mapping.match(/127\.0\.0\.1:(\d+)/);
+    if (!match) throw new Error("Docker did not publish the gateway on loopback");
+    const hostPort = Number(match[1]);
+    await waitForPort(hostPort);
+    const session = { id, name, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
+    sessions.set(id, session);
+    return session;
+  } catch (error) {
+    await runDocker(["stop", containerId]).catch(() => {});
+    throw error;
+  }
+}
+async function stopSession(session) {
+  session.state = "stopping";
+  await runDocker(["stop", session.containerId]).catch(async () => runDocker(["rm", "--force", session.containerId]).catch(() => {}));
+  sessions.delete(session.id);
+}
+async function recoverSessions() {
+  const raw = await runDocker(["ps", "--quiet", "--filter", "label=emulator-android.managed=true"]).catch(() => "");
+  for (const id of raw.split(/\s+/).filter(Boolean)) {
+    try {
+      const info = JSON.parse(await runDocker(["inspect", id]))[0];
+      const labels = info.Config.Labels || {};
+      const sessionId = labels["emulator-android.session-id"];
+      const ownerHash = labels["emulator-android.owner-hash"];
+      const expiresAt = Number(labels["emulator-android.expires-at"]);
+      const portInfo = info.NetworkSettings.Ports?.[`${CONTAINER_PORT}/tcp`]?.[0];
+      if (!sessionId || !ownerHash || !expiresAt || !portInfo || sessionIsExpired({ expiresAt })) {
+        await runDocker(["stop", id]).catch(() => {});
+        continue;
+      }
+      sessions.set(sessionId, { id: sessionId, name: info.Name.replace(/^\//, ""), containerId: id, hostPort: Number(portInfo.HostPort), ownerHash, createdAt: Number(labels["emulator-android.created-at"] || Date.now()), expiresAt, state: "running" });
+    } catch { /* Ignore containers that disappear during recovery. */ }
+  }
+}
+function proxyRequest(req, res, session, path) {
+  const proxy = http.request({ hostname: "127.0.0.1", port: session.hostPort, method: req.method, path, headers: { ...req.headers, host: `127.0.0.1:${session.hostPort}`, "x-authenticated-user": undefined } }, upstream => {
+    res.writeHead(upstream.statusCode || 502, upstream.headers);
+    upstream.pipe(res);
+  });
+  proxy.on("error", () => { if (!res.headersSent) send(res, 502, { error: "Emulator gateway unavailable" }); else res.destroy(); });
+  req.pipe(proxy);
+}
+const server = http.createServer(async (req, res) => {
+  const owner = readOwner(req);
+  if (!owner) return send(res, 401, { error: "Authentication required" });
+  let ownerHash;
+  try { ownerHash = ownerDigest(owner); } catch { return send(res, 503, { error: "Session manager is not configured securely" }); }
+  if (!checkRate(ownerHash)) return send(res, 429, { error: "Rate limit exceeded" });
+  const url = new URL(req.url, "http://session-manager.local");
+  if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
+  if (url.pathname === "/control/sessions" && req.method === "GET") {
+    return send(res, 200, { sessions: [...sessions.values()].filter(s => s.ownerHash === ownerHash).map(publicSession) });
+  }
+  if (url.pathname === "/control/sessions" && req.method === "POST") {
+    return lockFor(ownerHash, async () => {
+      const existing = [...sessions.values()].find(s => s.ownerHash === ownerHash && s.state === "running" && !sessionIsExpired(s));
+      if (existing) return send(res, 200, publicSession(existing));
+      try { const session = await createSession(ownerHash); return send(res, 201, publicSession(session)); }
+      catch (error) { return send(res, 503, { error: error.message }); }
+    }).catch(error => send(res, 500, { error: error.message }));
+  }
+  const stopMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})$/i);
+  if (stopMatch && req.method === "DELETE") {
+    const session = sessions.get(stopMatch[1]);
+    if (!session || session.ownerHash !== ownerHash) return send(res, 404, { error: "Session not found" });
+    try { await stopSession(session); return send(res, 200, { stopped: true }); }
+    catch (error) { return send(res, 502, { error: error.message }); }
+  }
+  const route = parseSessionPath(url.pathname);
+  if (route) {
+    const session = sessions.get(route.id);
+    if (!session || session.ownerHash !== ownerHash || sessionIsExpired(session)) return send(res, 404, { error: "Session not found or expired" });
+    proxyRequest(req, res, session, route.path + url.search);
+    return;
+  }
+  return send(res, 404, { error: "Not found" });
+});
+server.on("upgrade", (req, socket, head) => {
+  const owner = readOwner(req);
+  let ownerHash = "";
+  try { ownerHash = ownerDigest(owner); } catch {}
+  const url = new URL(req.url, "http://session-manager.local");
+  const route = parseSessionPath(url.pathname);
+  const session = route && sessions.get(route.id);
+  if (!ownerHash || !session || session.ownerHash !== ownerHash || sessionIsExpired(session)) {
+    socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+  const upstream = net.connect(session.hostPort, "127.0.0.1", () => {
+    const path = route.path + url.search;
+    const headers = Object.entries(req.headers).filter(([key]) => key.toLowerCase() !== "x-authenticated-user").map(([key, value]) => `${key}: ${value}`).join("\r\n");
+    upstream.write(`${req.method} ${path} HTTP/${req.httpVersion}\r\n${headers}\r\n\r\n`);
+    if (head?.length) upstream.write(head);
+    socket.pipe(upstream).pipe(socket);
+  });
+  upstream.on("error", () => socket.destroy());
+  socket.on("error", () => upstream.destroy());
+});
+server.listen(PORT, "127.0.0.1", async () => {
+  if (!SECRET) { console.error("SESSION_OWNER_HMAC_SECRET is required"); process.exitCode = 1; server.close(); return; }
+  try { await recoverSessions(); console.log(`Session manager listening on 127.0.0.1:${PORT}; recovered ${sessions.size} session(s)`); }
+  catch (error) { console.error("Session recovery failed:", error.message); }
+});
+const sweeper = setInterval(() => {
+  for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
+}, 15_000);
+sweeper.unref();
+process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
+process.on("SIGINT", () => { clearInterval(sweeper); server.close(); });
