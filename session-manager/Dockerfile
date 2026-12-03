@@ -1,7 +1,7 @@
 # Build a combined Android Emulator + Google WebRTC gateway image.
 # Override EMULATOR_BASE_IMAGE with an image produced by Google's emu-docker
 # when a newer Android API level is required.
-ARG EMULATOR_BASE_IMAGE=us-docker.pkg.dev/android-emulator-268719/images/30-google-x64:30.1.2
+ARG EMULATOR_BASE_IMAGE=us-docker.pkg.dev/android-emulator-268719/images/30-google-x64-no-metrics:30.1.2
 FROM ${EMULATOR_BASE_IMAGE}
 
 USER root
