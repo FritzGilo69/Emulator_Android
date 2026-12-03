@@ -15,9 +15,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# The Google base image's launcher configures AVD storage, audio, ADB, and
+# Google's generated launcher uses paths relative to /android/sdk.
+cd /android/sdk
+for required in ./launch-emulator.sh ./emulator/emulator ./platform-tools/adb; do
+  [[ -x "$required" ]] || {
+    echo "Required Google emulator binary is missing or not executable: $required" >&2
+    exit 127
+  }
+done
+[[ -x /opt/emulator-gateway-venv/bin/videobridge-gateway ]] || {
+  echo "Google WebRTC gateway is not installed in the image" >&2
+  exit 127
+}
+
+# The Google base image launcher configures AVD storage, audio, ADB, and
 # starts the emulator with its native gRPC RTC service on port 8554.
-/android/sdk/launch-emulator.sh "$@" &
+./launch-emulator.sh "$@" &
 EMULATOR_PID=$!
 
 DISCOVERY_DIR="/root/.android/avd/running"
