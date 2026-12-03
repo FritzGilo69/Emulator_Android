@@ -24,6 +24,10 @@ jobs:
         run: bash -n scripts/run-emulator.sh
       - name: Validate help output
         run: bash scripts/run-emulator.sh --help
+      - name: Validate mocked emulator lifecycle
+        run: |
+          bash -n scripts/test-launcher-mock.sh
+          bash scripts/test-launcher-mock.sh
       - name: Validate rejected arguments
         shell: bash
         run: |
