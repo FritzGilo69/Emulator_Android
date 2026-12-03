@@ -118,6 +118,11 @@ function checkRate(ownerHash) {
 function publicSession(session) {
   return { id: session.id, state: session.state, createdAt: session.createdAt, expiresAt: session.expiresAt, gatewayPath: `/session/${session.id}` };
 }
+export function validateAndroidPackageName(value) {
+  return typeof value === "string" && value.length <= 255 &&
+    /^(?:[A-Za-z_][A-Za-z0-9_]*\\.)+[A-Za-z_][A-Za-z0-9_]*$/.test(value);
+}
+
 export function validateApkUploadHeaders(contentType, contentLength) {
   const type = String(contentType || "").split(";")[0].trim().toLowerCase();
   if (type !== "application/vnd.android.package-archive" && type !== "application/octet-stream") return { ok: false, status: 415, error: "Upload must be an APK file" };
@@ -334,6 +339,30 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, await installApk(session, req)); }
       catch (error) { return send(res, error.statusCode || 502, { error: error.message }); }
     }).catch(error => send(res, 500, { error: error.message }));
+  }
+  const launchMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/launch$/i);
+  if (launchMatch && req.method === "POST") {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", chunk => {
+      body += chunk;
+      if (body.length > 4096) req.destroy();
+    });
+    req.on("end", async () => {
+      let packageName;
+      try { packageName = JSON.parse(body)?.packageName; }
+      catch { return send(res, 400, { error: "Request body must be JSON" }); }
+      if (!validateAndroidPackageName(packageName)) return send(res, 400, { error: "Enter a valid Android package name" });
+      const session = sessions.get(launchMatch[1]);
+      if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
+        return send(res, 404, { error: "Session not found or expired" });
+      }
+      try {
+        const output = await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "shell", "monkey", "-p", packageName, "1"], 30_000);
+        return send(res, 200, { launched: true, packageName, output: output.slice(-1000) });
+      } catch (error) { return send(res, 502, { error: error.message }); }
+    });
+    return;
   }
   const stopMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})$/i);
   if (stopMatch && req.method === "DELETE") {
