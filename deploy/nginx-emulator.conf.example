@@ -82,7 +82,7 @@ server {
     }
 
     # WebSocket route has a mandatory exact Origin check.
-    location ~ ^/session/[0-9a-f-]{36}/api/v1/emulator/ws-jsep$ {
+    location ~ "^/session/[0-9a-f-]{36}/api/v1/emulator/ws-jsep$" {
         if ($allowed_ws_origin = "") { return 403; }
         auth_request /_oauth2_auth;
         auth_request_set $auth_user $upstream_http_x_auth_request_email;
