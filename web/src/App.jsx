@@ -58,6 +58,7 @@ export default function App() {
   async function stopIsolatedSession() {
     if (!session?.id) return;
     setSessionBusy(true);
+    setError("");
     try {
       const response = await fetch("/control/sessions/" + session.id, { method: "DELETE", credentials: "same-origin" });
       const data = await response.json();
@@ -156,6 +157,7 @@ export default function App() {
                   gps={gpsValid ? gpsPayload : undefined}
                   onStateChange={(next) => {
                     setState(next);
+                    if (next === "disconnected") setConnected(false);
                     if (next === "connected") setError("");
                   }}
                   onError={(err) => {
