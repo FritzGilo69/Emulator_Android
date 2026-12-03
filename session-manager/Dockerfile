@@ -34,6 +34,8 @@ RUN set -eux; \
     base64 -d /tmp/emulator_controller.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/emulator_controller.proto"; \
     base64 -d /tmp/rtc_service_v2.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
     base64 -d /tmp/ice_config.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/ice_config.proto"; \
+    /opt/emulator-gateway-venv/bin/pip install --no-cache-dir setuptools grpcio-tools; \
+    (cd /tmp/google-emulator-container-scripts/gateway && BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/python setup.py build_py); \
     BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway; \
     rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source /tmp/emulator_controller.proto.b64 /tmp/rtc_service_v2.proto.b64 /tmp/ice_config.proto.b64; \
     /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
