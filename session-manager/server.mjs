@@ -343,24 +343,32 @@ const server = http.createServer(async (req, res) => {
   const launchMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})\/launch$/i);
   if (launchMatch && req.method === "POST") {
     let body = "";
+    let tooLarge = false;
     req.setEncoding("utf8");
     req.on("data", chunk => {
+      if (tooLarge) return;
       body += chunk;
-      if (body.length > 4096) req.destroy();
+      if (Buffer.byteLength(body) > 4096) {
+        tooLarge = true;
+        body = "";
+      }
     });
-    req.on("end", async () => {
+    req.on("end", () => {
+      if (tooLarge) return send(res, 413, { error: "Launch request is too large" });
       let packageName;
       try { packageName = JSON.parse(body)?.packageName; }
       catch { return send(res, 400, { error: "Request body must be JSON" }); }
       if (!validateAndroidPackageName(packageName)) return send(res, 400, { error: "Enter a valid Android package name" });
-      const session = sessions.get(launchMatch[1]);
-      if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
-        return send(res, 404, { error: "Session not found or expired" });
-      }
-      try {
-        const output = await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "shell", "monkey", "-p", packageName, "1"], 30_000);
-        return send(res, 200, { launched: true, packageName, output: output.slice(-1000) });
-      } catch (error) { return send(res, 502, { error: error.message }); }
+      return lockFor(ownerHash, async () => {
+        const session = sessions.get(launchMatch[1]);
+        if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
+          return send(res, 404, { error: "Session not found or expired" });
+        }
+        try {
+          const output = await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "shell", "monkey", "-p", packageName, "1"], 30_000);
+          return send(res, 200, { launched: true, packageName, output: output.slice(-1000) });
+        } catch (error) { return send(res, 502, { error: error.message }); }
+      }).catch(error => send(res, 500, { error: error.message }));
     });
     return;
   }
