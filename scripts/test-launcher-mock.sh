@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+trap 'status=$?; if ((status)); then cat "$TMP_DIR"/*.log 2>/dev/null || true; fi; rm -rf "$TMP_DIR"' EXIT
 SDK="$TMP_DIR/sdk"
 BIN="$TMP_DIR/bin"
 AVD_HOME="$TMP_DIR/avds"
