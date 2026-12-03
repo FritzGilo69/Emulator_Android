@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Emulator } from "android-emulator-webrtc/dist/index.js";
 
 const initialGps = { latitude: "37.422", longitude: "-122.0841", altitude: "0", heading: "0", speed: "0" };
@@ -16,6 +16,25 @@ export default function App() {
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [session, setSession] = useState(null);
   const [sessionBusy, setSessionBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/control/sessions", { credentials: "same-origin", signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then(data => {
+        const active = data?.sessions?.[0];
+        if (!active) return;
+        setSession(active);
+        setGateway(window.location.origin + active.gatewayPath);
+      })
+      .catch(error => {
+        if (error?.name !== "AbortError") console.warn("Could not restore emulator session:", error);
+      });
+    return () => controller.abort();
+  }, []);
 
   async function startIsolatedSession() {
     setSessionBusy(true);
