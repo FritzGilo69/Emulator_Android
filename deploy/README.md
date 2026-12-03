@@ -41,7 +41,7 @@ Android Emulator
    set +a
    node session-manager/server.mjs
    ```
-   The manager defaults to `127.0.0.1:8090`. Pin the base and gateway image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available; a Linux host with KVM or nested virtualization is required for practical performance. The Node process does not automatically load `.env`; export the variables as shown or configure a service manager EnvironmentFile.
+   The manager defaults to `127.0.0.1:8090`. Pin the base and gateway image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available; a Linux host with KVM or nested virtualization is required for practical performance. Set `SESSION_TURN_CONFIG` to the emulator's TURN configuration when browsers cannot establish a direct WebRTC media path through NAT/firewalls; protect it as a credential if it contains secrets. The Node process does not automatically load `.env`; export the variables as shown or configure a service manager EnvironmentFile.
 7. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
 8. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
 
