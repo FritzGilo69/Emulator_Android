@@ -45,11 +45,16 @@ const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
 const CPU = process.env.SESSION_CPU_LIMIT || "4";
 const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
 const ENABLE_KVM = process.env.SESSION_ENABLE_KVM === "true";
-const sessions = new Map();\nlet pendingSessions = 0;
+const sessions = new Map();
+let pendingSessions = 0;
 const locks = new Map();
 const requestCounts = new Map();
 
-export function hasSessionCapacity(activeCount, pendingCount, maxSessions) {\n  return activeCount + pendingCount < maxSessions;\n}\n\nexport function ownerDigest(owner, secret = SECRET) {
+export function hasSessionCapacity(activeCount, pendingCount, maxSessions) {
+  return activeCount + pendingCount < maxSessions;
+}
+
+export function ownerDigest(owner, secret = SECRET) {
   if (!owner || !secret) throw new Error("Authenticated owner and HMAC secret are required");
   return crypto.createHmac("sha256", secret).update(owner.toLowerCase()).digest("hex");
 }
