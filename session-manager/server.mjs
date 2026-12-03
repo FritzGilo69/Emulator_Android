@@ -284,7 +284,7 @@ async function installApk(session, req) {
     await pipeline(req, limiter, createWriteStream(hostFile, { flags: "wx", mode: 0o600 }));
     if (!total) throw Object.assign(new Error("Uploaded APK is empty"), { statusCode: 400 });
     await runDocker(["cp", hostFile, `${session.containerId}:/tmp/emulator-upload.apk`]);
-    const output = await runDocker(["exec", session.containerId, "adb", "install", "-r", "/tmp/emulator-upload.apk"], 180_000);
+    const output = await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "install", "-r", "/tmp/emulator-upload.apk"], 180_000);
     return { installed: true, bytes: total, output: output.slice(-2000) };
   } finally {
     await runDocker(["exec", session.containerId, "rm", "-f", "/tmp/emulator-upload.apk"]).catch(() => {});
@@ -320,6 +320,11 @@ const server = http.createServer(async (req, res) => {
   }
   const apkMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})\/apk$/i);
   if (apkMatch && req.method === "POST") {
+    const headerValidation = validateApkUploadHeaders(req.headers["content-type"], req.headers["content-length"]);
+    if (!headerValidation.ok) {
+      req.resume();
+      return send(res, headerValidation.status, { error: headerValidation.error });
+    }
     return lockFor(ownerHash, async () => {
       const session = sessions.get(apkMatch[1]);
       if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
