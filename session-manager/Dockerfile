@@ -1,35 +1,39 @@
-# Build a combined Android Emulator + Google WebRTC gateway image.
-# Override EMULATOR_BASE_IMAGE with an image produced by Google's emu-docker
-# when a newer Android API level is required.
+# Google API 30 emulator image. Override with a newer emu-docker-generated
+# base when testing newer Android API levels.
 ARG EMULATOR_BASE_IMAGE=us-docker.pkg.dev/android-emulator-268719/images/30-google-x64-no-metrics:30.1.2
 FROM ${EMULATOR_BASE_IMAGE}
 
 USER root
 ARG GOOGLE_EMULATOR_SCRIPTS_REF=0aa7b0dc0556a8fa1827bf5c8a2f2a04e5301fb6
-ARG PYTHON_VERSION=3.12
+ARG PYTHON_STANDALONE_RELEASE=20241219
+ARG PYTHON_STANDALONE_ARCHIVE=cpython-3.12.8+20241219-x86_64-unknown-linux-gnu-install_only.tar.gz
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends software-properties-common ca-certificates git build-essential \
-    && add-apt-repository -y ppa:deadsnakes/ppa \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends python${PYTHON_VERSION} python${PYTHON_VERSION}-venv python${PYTHON_VERSION}-dev \
-    && rm -rf /var/lib/apt/lists/*
+# The published emulator base image is based on end-of-life Debian Stretch.
+# Its APT repositories return 404, so do not attempt apt-get or add PPAs.
+# Use a portable CPython build targeting glibc 2.17 instead.
+ADD https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_STANDALONE_RELEASE}/${PYTHON_STANDALONE_ARCHIVE} /tmp/python-standalone.tar.gz
+RUN mkdir -p /opt/python \
+    && tar -xzf /tmp/python-standalone.tar.gz -C /opt/python --strip-components=1 \
+    && rm /tmp/python-standalone.tar.gz \
+    && test -x /opt/python/install/bin/python3.12 \
+    && /opt/python/install/bin/python3.12 --version \
+    && /opt/python/install/bin/python3.12 -m venv /opt/emulator-gateway-venv
+
+# Fetch the upstream source archive at an immutable commit; no git/apt packages
+# are needed in the legacy emulator image.
+ADD https://github.com/google/android-emulator-container-scripts/archive/${GOOGLE_EMULATOR_SCRIPTS_REF}.tar.gz /tmp/google-emulator-scripts.tar.gz
+RUN mkdir -p /tmp/google-emulator-container-scripts \
+    && tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1 \
+    && /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway \
+    && rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz \
+    && /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
 
 COPY session-manager/patches/enable-ice-servers.py /tmp/enable-ice-servers.py
-
-RUN git init /tmp/android-emulator-container-scripts \
-    && git -C /tmp/android-emulator-container-scripts remote add origin https://github.com/google/android-emulator-container-scripts.git \
-    && git -C /tmp/android-emulator-container-scripts fetch --depth=1 origin ${GOOGLE_EMULATOR_SCRIPTS_REF} \
-    && git -C /tmp/android-emulator-container-scripts checkout --detach FETCH_HEAD \
-    && python${PYTHON_VERSION} -m venv /opt/emulator-gateway-venv \
-    && /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/android-emulator-container-scripts/gateway \
-    && rm -rf /tmp/android-emulator-container-scripts \
-    && /opt/emulator-gateway-venv/bin/python /tmp/enable-ice-servers.py \
+RUN /opt/emulator-gateway-venv/bin/python /tmp/enable-ice-servers.py \
     && rm -f /tmp/enable-ice-servers.py \
     && /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
 
-# Fail the image build early if the selected Google base does not contain the
-# launcher and emulator binaries expected by the combined entrypoint.
+# Fail the build if the selected Google base lacks the expected emulator tools.
 RUN test -x /android/sdk/launch-emulator.sh \
     && test -x /android/sdk/emulator/emulator \
     && test -x /android/sdk/platform-tools/adb
