@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired } from "./server.mjs";
+import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired, validateApkUploadHeaders } from "./server.mjs";
 
 test("owner digest is stable and does not reveal the email", () => {
   const a = ownerDigest("User@example.com", "test-secret");
@@ -43,4 +43,12 @@ test("gateway readiness requires a successful emulator boot status", () => {
   assert.equal(isEmulatorReadyResponse(503, JSON.stringify({ booted: true })), false);
   assert.equal(isEmulatorReadyResponse(200, "not-json"), false);
   assert.equal(isEmulatorReadyResponse(200, "x".repeat(1_048_577)), false);
+});
+
+test("APK uploads require an accepted content type and stay within the size limit", () => {
+  assert.deepEqual(validateApkUploadHeaders("application/vnd.android.package-archive", "1024"), { ok: true });
+  assert.deepEqual(validateApkUploadHeaders("application/octet-stream", null), { ok: true });
+  assert.equal(validateApkUploadHeaders("text/plain", "10").status, 415);
+  assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", String(256 * 1024 * 1024 + 1)).status, 413);
+  assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", "not-a-number").status, 413);
 });
