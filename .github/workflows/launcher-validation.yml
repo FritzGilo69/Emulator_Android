@@ -24,17 +24,26 @@ jobs:
         run: bash -n scripts/run-emulator.sh
       - name: Validate help output
         run: bash scripts/run-emulator.sh --help
-      - name: Reject invalid emulator port
+      - name: Validate rejected arguments
         shell: bash
         run: |
-          if bash scripts/run-emulator.sh --port 5555 placeholder.apk; then
+          set -euo pipefail
+          APK="$(mktemp)"
+          trap 'rm -f "$APK"' EXIT
+          printf 'not-a-real-apk' > "$APK"
+          if bash scripts/run-emulator.sh --port 5555 "$APK"; then
             echo "Launcher unexpectedly accepted an odd emulator port."
             exit 1
           fi
-      - name: Reject invalid Android API level
-        shell: bash
-        run: |
-          if bash scripts/run-emulator.sh --api invalid placeholder.apk; then
+          if bash scripts/run-emulator.sh --api invalid "$APK"; then
             echo "Launcher unexpectedly accepted an invalid API level."
+            exit 1
+          fi
+          if EMULATOR_BOOT_TIMEOUT=invalid bash scripts/run-emulator.sh "$APK"; then
+            echo "Launcher unexpectedly accepted an invalid boot timeout."
+            exit 1
+          fi
+          if EMULATOR_BOOT_TIMEOUT=0 bash scripts/run-emulator.sh "$APK"; then
+            echo "Launcher unexpectedly accepted a zero boot timeout."
             exit 1
           fi
