@@ -90,7 +90,7 @@ export default function App() {
       const response = await fetch("/control/sessions/" + session.id + "/apk", {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": apkFile.type || "application/vnd.android.package-archive" },
+        headers: { "Content-Type": "application/vnd.android.package-archive" },
         body: apkFile
       });
       const data = await response.json();
