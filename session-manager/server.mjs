@@ -94,6 +94,7 @@ async function createSession(ownerHash) {
   if (sessions.size >= MAX_SESSIONS) throw new Error("The emulator session capacity is full");
   const id = crypto.randomUUID();
   const name = `ea-session-${id}`;
+  const networkName = `ea-net-${id}`;
   const createdAt = Date.now();
   const expiresAt = createdAt + TTL_MS;
   const args = [
@@ -108,24 +109,28 @@ async function createSession(ownerHash) {
   ];
   if (ENABLE_KVM) args.push("--device", "/dev/kvm:/dev/kvm:rwm");
   args.push(IMAGE);
-  const containerId = await runDocker(args);
+  await runDocker(["network", "create", "--driver", "bridge", "--label", "emulator-android.managed=true", networkName]);
+  let containerId = "";
   try {
+    containerId = await runDocker(args);
     const mapping = await runDocker(["port", containerId, `${CONTAINER_PORT}/tcp`]);
     const match = mapping.match(/127\.0\.0\.1:(\d+)/);
     if (!match) throw new Error("Docker did not publish the gateway on loopback");
     const hostPort = Number(match[1]);
     await waitForPort(hostPort);
-    const session = { id, name, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
+    const session = { id, name, networkName, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
     sessions.set(id, session);
     return session;
   } catch (error) {
-    await runDocker(["stop", containerId]).catch(() => {});
+    if (containerId) await runDocker(["stop", containerId]).catch(() => {});
+    await runDocker(["network", "rm", networkName]).catch(() => {});
     throw error;
   }
 }
 async function stopSession(session) {
   session.state = "stopping";
   await runDocker(["stop", session.containerId]).catch(async () => runDocker(["rm", "--force", session.containerId]).catch(() => {}));
+  if (session.networkName) await runDocker(["network", "rm", session.networkName]).catch(() => {});
   sessions.delete(session.id);
 }
 async function recoverSessions() {
@@ -137,8 +142,9 @@ async function recoverSessions() {
       const sessionId = labels["emulator-android.session-id"];
       const ownerHash = labels["emulator-android.owner-hash"];
       const expiresAt = Number(labels["emulator-android.expires-at"]);
+      const networkName = labels["emulator-android.network"];
       const portInfo = info.NetworkSettings.Ports?.[`${CONTAINER_PORT}/tcp`]?.[0];
-      if (!sessionId || !ownerHash || !expiresAt || !portInfo || sessionIsExpired({ expiresAt })) {
+      if (!sessionId || !ownerHash || !expiresAt || !networkName || !portInfo || sessionIsExpired({ expiresAt })) {
         await runDocker(["stop", id]).catch(() => {});
         continue;
       }
