@@ -107,13 +107,11 @@ export default function App() {
                   gps={gpsValid ? gpsPayload : undefined}
                   onStateChange={(next) => {
                     setState(next);
-                    setConnected(next !== "disconnected");
                     if (next === "connected") setError("");
                   }}
                   onError={(err) => {
                     setError(err?.message || String(err));
                     setState("disconnected");
-                    setConnected(false);
                   }}
                 />
               ) : (
@@ -146,7 +144,7 @@ export default function App() {
             <label>Gateway URL<input value={gateway} onChange={(e) => setGateway(e.target.value)} placeholder="https://your-gateway.example.com" required /></label>
             <label>REST API token <span className="optional">used for REST status and GPS requests</span><input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token" autoComplete="off" /></label>
             <p className="security-note">Token stays in page memory and is not saved. The upstream client does not attach this bearer token to WebSocket signaling; the gateway must separately secure WebSocket sessions (for example with a same-origin HttpOnly session cookie). Use HTTPS outside localhost.</p>
-            <button className="primary-button" type="submit" disabled={connected || !gateway.trim()}>Connect to emulator</button>
+            <button className="primary-button" type="submit" disabled={connected || state === "connecting" || !gateway.trim()}>Connect to emulator</button>
             {connected && <button className="secondary-button" type="button" onClick={disconnect}>End session</button>}
             {error && <p className="error-message" role="alert">{error}</p>}
           </form>
