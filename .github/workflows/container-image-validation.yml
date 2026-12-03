@@ -51,12 +51,17 @@ jobs:
         run: |
           set -Eeuo pipefail
           CONTAINER="emulator-webrtc-runtime-smoke"
+          NETWORK="emulator-webrtc-runtime-smoke-net"
           cleanup() {
             docker logs "$CONTAINER" 2>&1 || true
             docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
+            docker network rm "$NETWORK" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          docker run --detach --name "$CONTAINER" --privileged --shm-size=2g \
+          docker network create "$NETWORK"
+          docker run --detach --name "$CONTAINER" --network "$NETWORK" --shm-size=2g \
+            --memory=4g --cpus=4 --pids-limit=4096 \
+            --security-opt no-new-privileges --cap-drop ALL \
             --publish 127.0.0.1:18080:8080 \
             --env EMULATOR_BOOT_TIMEOUT=600 \
             emulator-android/webrtc:ci
