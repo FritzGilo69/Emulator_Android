@@ -93,7 +93,7 @@ This remote mode is not implemented by the local launcher. Do not expose Google'
 
 ## Secure browser gateway deployment
 
-A same-origin Nginx + OAuth2 Proxy configuration and a per-user Docker session manager are provided in [`deploy/`](deploy/README.md) and [`session-manager/`](session-manager/). The manager creates a separate emulator container and bridge network for each authenticated owner, routes that owner's HTTP/WebSocket traffic to its gateway, enforces ownership, and expires sessions. You must supply a trusted container image that runs the Android Emulator and Google WebRTC gateway together. Docker access is highly privileged; deploy on a dedicated emulator host with rootless Docker or VM isolation. Actual APK/WebRTC end-to-end validation and active WebSocket revocation still need deployment testing.
+A same-origin Nginx + OAuth2 Proxy configuration and a per-user Docker session manager are provided in [`deploy/`](deploy/README.md) and [`session-manager/`](session-manager/). The manager creates a separate emulator container and bridge network for each authenticated owner, routes that owner's HTTP/WebSocket traffic to its gateway, enforces ownership, and expires sessions. An included Dockerfile builds a combined Android Emulator + Google WebRTC gateway image; its default base is API 30, and newer API bases can be built with Google's `emu-docker` tooling. Docker access is highly privileged; deploy on a dedicated emulator host with rootless Docker or VM isolation. Actual APK/WebRTC end-to-end validation and active WebSocket revocation still need deployment testing.
 
 ## Known limitations
 
