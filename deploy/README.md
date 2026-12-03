@@ -26,15 +26,18 @@ Android Emulator
 3. Run the Google `android-emulator-container-scripts` gateway on the same host/network namespace as the emulator. Bind it to loopback (or a private container network), not a public interface.
 4. Deploy OAuth2 Proxy with a real identity provider and configure its cookie secret, provider credentials, allowed email/domain/group policy, `--reverse-proxy=true`, `--set-xauthrequest=true`, and secure cookie settings. The session manager relies on the authenticated `X-Auth-Request-Email` response header. Keep its listener on loopback.
 5. Build or obtain a trusted emulator image that starts one Android Emulator and the Google WebRTC gateway in the same container. It must listen on `0.0.0.0:8080` inside the container, keep the emulator gRPC endpoint private to that container, and provide the gateway's normal HTTP and WebSocket paths. The manager only checks that the gateway TCP port opens; validate actual WebRTC negotiation separately.
-6. Run the session manager as a dedicated service with Docker CLI access, bound only to loopback. Example:
+6. Run the session manager as a dedicated service with Docker CLI access, bound only to loopback. Start from the example environment:
    ```bash
-   export SESSION_OWNER_HMAC_SECRET="$(openssl rand -hex 32)"
-   export SESSION_EMULATOR_IMAGE="your-trusted-emulator-webrtc-image:tag"
-   export SESSION_MAX_ACTIVE=8
-   export SESSION_TTL_MINUTES=60
+   cp session-manager/.env.example session-manager/.env
+   # Replace SESSION_OWNER_HMAC_SECRET with: openssl rand -hex 32
+   # Replace SESSION_EMULATOR_IMAGE with your trusted, pinned image.
+   chmod 600 session-manager/.env
+   set -a
+   source session-manager/.env
+   set +a
    node session-manager/server.mjs
    ```
-   It defaults to `127.0.0.1:8090`. Pin the image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available.
+   The manager defaults to `127.0.0.1:8090`. Pin the image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available. The Node process does not automatically load `.env`; export the variables as shown or configure a service manager EnvironmentFile.
 7. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
 8. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
 
