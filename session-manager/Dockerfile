@@ -23,28 +23,19 @@ RUN mkdir -p /opt/python \
 # Fetch the upstream source archive at an immutable commit; no git/apt packages
 # are needed in the legacy emulator image.
 ADD https://github.com/google/android-emulator-container-scripts/archive/${GOOGLE_EMULATOR_SCRIPTS_REF}.tar.gz /tmp/google-emulator-scripts.tar.gz
+ADD https://android.googlesource.com/platform/tools/base/+/58e428712b25b184643e34e85fc8d62167b0bc10/emulator/proto/emulator_controller.proto?format=TEXT /tmp/emulator_controller.proto.b64
+ADD https://android.googlesource.com/platform/tools/base/+/58e428712b25b184643e34e85fc8d62167b0bc10/emulator/proto/rtc_service_v2.proto?format=TEXT /tmp/rtc_service_v2.proto.b64
+ADD https://android.googlesource.com/platform/tools/base/+/58e428712b25b184643e34e85fc8d62167b0bc10/emulator/proto/ice_config.proto?format=TEXT /tmp/ice_config.proto.b64
 RUN set -eux; \
     mkdir -p /tmp/google-emulator-container-scripts; \
     tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1; \
-    RTC_PROTO="$(find /android/sdk -type f -name rtc_service_v2.proto -print -quit)"; \
-    PROTO_ROOT="$(dirname "$RTC_PROTO")"; \
-    CONTROLLER_PROTO="$(find /android/sdk -type f -name emulator_controller.proto -print -quit)"; \
-    ICE_PROTO="$(find /android/sdk -type f -name ice_config.proto -print -quit)"; \
-    if [ -z "$RTC_PROTO" ] || [ -z "$CONTROLLER_PROTO" ] || [ -z "$ICE_PROTO" ]; then \
-      echo "Required emulator proto files were not found in /android/sdk."; \
-      echo "rtc_service_v2.proto directory: ${PROTO_ROOT:-MISSING}"; \
-      echo "emulator_controller.proto: ${CONTROLLER_PROTO:-MISSING}"; \
-      echo "ice_config.proto: ${ICE_PROTO:-MISSING}"; \
-      find /android/sdk -type f -name '*.proto' -print | head -100; \
-      exit 1; \
-    fi; \
     BAZEL_ROOT=/tmp/aemu-source; \
     mkdir -p "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc"; \
-    cp "$CONTROLLER_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/emulator_controller.proto"; \
-    cp "$RTC_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
-    cp "$ICE_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/ice_config.proto"; \
+    base64 -d /tmp/emulator_controller.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/emulator_controller.proto"; \
+    base64 -d /tmp/rtc_service_v2.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
+    base64 -d /tmp/ice_config.proto.b64 > "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/ice_config.proto"; \
     BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway; \
-    rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source; \
+    rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source /tmp/emulator_controller.proto.b64 /tmp/rtc_service_v2.proto.b64 /tmp/ice_config.proto.b64; \
     /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
 
 COPY session-manager/patches/enable-ice-servers.py /tmp/enable-ice-servers.py
