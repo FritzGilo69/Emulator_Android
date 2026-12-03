@@ -45,7 +45,7 @@ jobs:
           grep -Fq 'location = /api/v1/emulator/ws-jsep' deploy/nginx-emulator.conf.example
           grep -Fq 'location ^~ /control/' deploy/nginx-emulator.conf.example
           grep -Fq 'location /session/' deploy/nginx-emulator.conf.example
-          grep -Fq 'location ~ ^/session/' deploy/nginx-emulator.conf.example
+          grep -Fq 'location ~ "^/session/' deploy/nginx-emulator.conf.example
           grep -Fq 'proxy_set_header X-Authenticated-User $auth_user;' deploy/nginx-emulator.conf.example
           grep -Fq 'server 127.0.0.1:8090;' deploy/nginx-emulator.conf.example
           grep -Fq 'if ($allowed_ws_origin = "") { return 403; }' deploy/nginx-emulator.conf.example
