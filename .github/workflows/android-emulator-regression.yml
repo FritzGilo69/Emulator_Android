@@ -24,10 +24,10 @@ on:
         type: string
         default: "debug"
       application_id:
-        description: "Android application ID"
-        required: true
+        description: "Optional expected Android application ID; leave blank to detect from APK"
+        required: false
         type: string
-        default: "com.fritzzz.videodownloader"
+        default: ""
       test_share_intent:
         description: "Test ACTION_SEND handoff if supported"
         required: true
@@ -75,8 +75,9 @@ on:
         type: string
         default: "debug"
       application_id:
-        required: true
+        required: false
         type: string
+        default: ""
       test_share_intent:
         required: false
         type: boolean
@@ -171,7 +172,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APK_PATH: ${{ steps.apk.outputs.path }}
-          APP_ID: ${{ inputs.application_id }}
+          APP_ID: ${{ steps.apk.outputs.app_id }}
           TEST_SHARE: ${{ inputs.test_share_intent }}
           TEST_VIEW: ${{ inputs.test_view_intent }}
           CAPTURE_UI: ${{ inputs.capture_ui }}
