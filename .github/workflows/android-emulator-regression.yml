@@ -272,7 +272,7 @@ jobs:
               IFS=',' read -ra PERMISSIONS <<< "$RUNTIME_PERMISSIONS"
               for PERMISSION in "${PERMISSIONS[@]}"; do
                 PERMISSION="$(printf "%s" "$PERMISSION" | xargs)"
-                [ -z "$PERMISSION" ] || adb shell pm grant "$APP_ID" "$PERMISSION" >/dev/null 2>&1 || true
+                [ -z "$PERMISSION" ] || adb shell pm grant "$APP_ID" "$PERMISSION"
               done
             fi
             if [ "$RUN_INSTRUMENTATION" = "true" ]; then
