@@ -21,5 +21,5 @@ export function validateGatewayUrl(value) {
     return { ok: false, error: "Remote gateways must use HTTPS." };
   }
 
-  return { ok: true, url: parsed.toString().replace(/\\/+$/, "") };
+  return { ok: true, url: parsed.toString() };
 }
