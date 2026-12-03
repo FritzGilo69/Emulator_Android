@@ -226,8 +226,6 @@ jobs:
             if [ "$TEST_SHARE" = "true" ]; then
               SHARE_URL="https://example.com/emulator-share-check"
               adb shell am force-stop "$APP_ID"
-              adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID"
-              sleep 2
               SHARE_RESULT="$(adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID" 2>&1)"
               printf "%s\\n" "$SHARE_RESULT" > emulator-evidence/share-result.txt
               printf "%s" "$SHARE_RESULT" | grep -q "Status: ok"
@@ -241,8 +239,6 @@ jobs:
             if [ "$TEST_VIEW" = "true" ]; then
               VIEW_URL="https://example.com/emulator-view-check"
               adb shell am force-stop "$APP_ID"
-              adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID"
-              sleep 2
               VIEW_RESULT="$(adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID" 2>&1)"
               printf "%s\\n" "$VIEW_RESULT" > emulator-evidence/view-result.txt
               printf "%s" "$VIEW_RESULT" | grep -q "Status: ok"
