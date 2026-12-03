@@ -26,12 +26,31 @@ done
 ((${#APK_FILES[@]} > 0)) || { usage >&2; exit 2; }
 [[ "$API_LEVEL" =~ ^[0-9]+$ ]] && ((API_LEVEL >= 23 && API_LEVEL <= 100)) || { echo "Invalid API level: $API_LEVEL" >&2; exit 2; }
 [[ "$PORT" =~ ^[0-9]+$ ]] && ((PORT >= 5554 && PORT <= 5682 && PORT % 2 == 0)) || { echo "Port must be even, 5554-5682." >&2; exit 2; }
+BOOT_TIMEOUT="${EMULATOR_BOOT_TIMEOUT:-300}"
+[[ "$BOOT_TIMEOUT" =~ ^[0-9]+$ ]] && ((BOOT_TIMEOUT >= 1 && BOOT_TIMEOUT <= 3600)) || { echo "EMULATOR_BOOT_TIMEOUT must be an integer from 1 to 3600 seconds." >&2; exit 2; }
 for apk in "${APK_FILES[@]}"; do [[ -s "$apk" ]] || { echo "APK missing or empty: $apk" >&2; exit 2; }; done
 SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 [[ -n "$SDK_ROOT" ]] || { echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2; exit 2; }
 export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
 for tool in emulator adb avdmanager; do command -v "$tool" >/dev/null 2>&1 || { echo "Android SDK tool not found on PATH: $tool" >&2; exit 2; }; done
-BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's#.*/##' | sort | tail -n 1)"
+version_gt() {
+  local IFS=. left right i
+  local -a a b
+  read -r -a a <<< "$1"
+  read -r -a b <<< "$2"
+  for ((i=0; i<${#a[@]} || i<${#b[@]}; i++)); do
+    left="${a[i]:-0}"; right="${b[i]:-0}"
+    [[ "$left" =~ ^[0-9]+$ && "$right" =~ ^[0-9]+$ ]] || continue
+    ((10#$left > 10#$right)) && return 0
+    ((10#$left < 10#$right)) && return 1
+  done
+  return 1
+}
+BUILD_TOOLS_DIR=""
+while IFS= read -r candidate; do
+  candidate="${candidate##*/}"
+  if [[ -z "$BUILD_TOOLS_DIR" ]] || version_gt "$candidate" "$BUILD_TOOLS_DIR"; then BUILD_TOOLS_DIR="$candidate"; fi
+done < <(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
 AAPT="$SDK_ROOT/build-tools/$BUILD_TOOLS_DIR/aapt"
 [[ -x "$AAPT" ]] || { echo "Install Android SDK Build-Tools (aapt missing)." >&2; exit 2; }
 APP_ID=""
@@ -57,10 +76,12 @@ cleanup() {
   if kill -0 "$EMULATOR_PID" 2>/dev/null; then
     echo "Stopping emulator..."
     adb -s "$SERIAL" emu kill >/dev/null 2>&1 || kill "$EMULATOR_PID" 2>/dev/null || true
+    wait "$EMULATOR_PID" 2>/dev/null || true
   fi
 }
-trap cleanup INT TERM
-BOOT_TIMEOUT="${EMULATOR_BOOT_TIMEOUT:-300}"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 deadline=$((SECONDS + BOOT_TIMEOUT))
 until adb -s "$SERIAL" get-state >/dev/null 2>&1; do
   kill -0 "$EMULATOR_PID" 2>/dev/null || { echo "Emulator exited before ADB connected." >&2; exit 1; }
