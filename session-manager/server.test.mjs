@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired, validateApkUploadHeaders } from "./server.mjs";
+import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired, validateApkUploadHeaders, validateAndroidPackageName } from "./server.mjs";
 
 test("owner digest is stable and does not reveal the email", () => {
   const a = ownerDigest("User@example.com", "test-secret");
@@ -51,4 +51,16 @@ test("APK uploads require an accepted content type and stay within the size limi
   assert.equal(validateApkUploadHeaders("text/plain", "10").status, 415);
   assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", String(256 * 1024 * 1024 + 1)).status, 413);
   assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", "not-a-number").status, 413);
+});
+
+test("Android package names are validated before launch commands", () => {
+  assert.equal(validateAndroidPackageName("com.example.app"), true);
+  assert.equal(validateAndroidPackageName("org.example_app.client2"), true);
+  assert.equal(validateAndroidPackageName("com.example"), true);
+  assert.equal(validateAndroidPackageName("com.example;id"), false);
+  assert.equal(validateAndroidPackageName("com.example && reboot"), false);
+  assert.equal(validateAndroidPackageName(""), false);
+  assert.equal(validateAndroidPackageName("com..example"), false);
+  assert.equal(validateAndroidPackageName("com.example."), false);
+  assert.equal(validateAndroidPackageName("x".repeat(256)), false);
 });
