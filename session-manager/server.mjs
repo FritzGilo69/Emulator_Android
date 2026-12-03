@@ -233,8 +233,11 @@ server.on("upgrade", (req, socket, head) => {
   }
   const upstream = net.connect(session.hostPort, "127.0.0.1", () => {
     const path = route.path + url.search;
-    const headers = Object.entries(req.headers).filter(([key]) => key.toLowerCase() !== "x-authenticated-user").map(([key, value]) => `${key}: ${value}`).join("\r\n");
-    upstream.write(`${req.method} ${path} HTTP/${req.httpVersion}\r\n${headers}\r\n\r\n`);
+    const headers = Object.entries(req.headers)
+      .filter(([key]) => key.toLowerCase() !== "x-authenticated-user" && key.toLowerCase() !== "host")
+      .map(([key, value]) => `${key}: ${value}`);
+    headers.push(`Host: 127.0.0.1:${session.hostPort}`);
+    upstream.write(`${req.method} ${path} HTTP/${req.httpVersion}\r\n${headers.join("\r\n")}\r\n\r\n`);
     if (head?.length) upstream.write(head);
     socket.pipe(upstream).pipe(socket);
   });
