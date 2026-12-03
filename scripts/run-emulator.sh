@@ -36,14 +36,15 @@ AAPT="$SDK_ROOT/build-tools/$BUILD_TOOLS_DIR/aapt"
 [[ -x "$AAPT" ]] || { echo "Install Android SDK Build-Tools (aapt missing)." >&2; exit 2; }
 APP_ID=""
 for apk in "${APK_FILES[@]}"; do
-  package_id="$("$AAPT" dump badging "$apk" | awk -F"'" '/^package:/ {print $2; exit}')"
+  package_id="$("$AAPT" dump badging "$apk" | awk -F"'" '/^package:/ && !found {print $2; found=1}')"
   [[ -n "$package_id" ]] || { echo "Cannot read package ID from $apk" >&2; exit 2; }
   if [[ -z "$APP_ID" ]]; then APP_ID="$package_id"
   elif [[ "$APP_ID" != "$package_id" ]]; then echo "Split APK package mismatch: $apk" >&2; exit 2
   fi
 done
 SYSTEM_IMAGE="system-images;android-$API_LEVEL;google_apis;x86_64"
-if ! emulator -list-avds | grep -Fxq "$AVD_NAME"; then
+AVD_LIST="$(emulator -list-avds)"
+if ! grep -Fxq "$AVD_NAME" <<< "$AVD_LIST"; then
   [[ -d "$SDK_ROOT/system-images/android-$API_LEVEL/google_apis/x86_64" ]] || { echo "Missing $SYSTEM_IMAGE. Install with: sdkmanager \"$SYSTEM_IMAGE\"" >&2; exit 2; }
   printf 'no\n' | avdmanager create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device pixel_2
 fi
