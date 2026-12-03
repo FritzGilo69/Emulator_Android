@@ -57,7 +57,12 @@ case "${1:-} ${2:-}" in
     ;;
 esac
 ADB
-chmod +x "$BIN/emulator" "$BIN/adb"
+cat > "$BIN/avdmanager" <<'AVDMANAGER'
+#!/usr/bin/env bash
+echo "Unexpected avdmanager call for an existing AVD." >&2
+exit 2
+AVDMANAGER
+chmod +x "$BIN/emulator" "$BIN/adb" "$BIN/avdmanager"
 
 APK="$TMP_DIR/mock.apk"
 printf 'mock apk bytes' > "$APK"
