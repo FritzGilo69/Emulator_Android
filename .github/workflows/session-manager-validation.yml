@@ -1,0 +1,31 @@
+name: Emulator session manager validation
+
+on:
+  push:
+    paths:
+      - "session-manager/**"
+      - ".github/workflows/session-manager-validation.yml"
+  pull_request:
+    paths:
+      - "session-manager/**"
+      - ".github/workflows/session-manager-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  session-manager:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate JavaScript syntax
+        run: node --check session-manager/server.mjs
+      - name: Run session manager unit tests
+        working-directory: session-manager
+        run: npm test
