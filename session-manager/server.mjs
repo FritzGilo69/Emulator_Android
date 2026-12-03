@@ -120,7 +120,7 @@ function publicSession(session) {
 }
 export function validateAndroidPackageName(value) {
   return typeof value === "string" && value.length <= 255 &&
-    /^(?:[A-Za-z_][A-Za-z0-9_]*\\.)+[A-Za-z_][A-Za-z0-9_]*$/.test(value);
+    /^(?:[A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*$/.test(value);
 }
 
 export function validateApkUploadHeaders(contentType, contentLength) {
@@ -340,7 +340,7 @@ const server = http.createServer(async (req, res) => {
       catch (error) { return send(res, error.statusCode || 502, { error: error.message }); }
     }).catch(error => send(res, 500, { error: error.message }));
   }
-  const launchMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/launch$/i);
+  const launchMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})\/launch$/i);
   if (launchMatch && req.method === "POST") {
     let body = "";
     req.setEncoding("utf8");
