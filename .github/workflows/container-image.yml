@@ -46,6 +46,6 @@ jobs:
           context: .
           file: session-manager/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/emulator-android-webrtc:${{ inputs.image_tag }}
+          tags: ghcr.io/fritzgilo69/emulator-android-webrtc:${{ inputs.image_tag }}
           build-args: |
             EMULATOR_BASE_IMAGE=${{ inputs.emulator_base_image }}
