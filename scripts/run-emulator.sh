@@ -66,9 +66,18 @@ AVD_LIST="$(emulator -list-avds)"
 if ! grep -Fxq "$AVD_NAME" <<< "$AVD_LIST"; then
   [[ -d "$SDK_ROOT/system-images/android-$API_LEVEL/google_apis/x86_64" ]] || { echo "Missing $SYSTEM_IMAGE. Install with: sdkmanager \"$SYSTEM_IMAGE\"" >&2; exit 2; }
   printf 'no\n' | avdmanager create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device pixel_2
+else
+  AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+  AVD_CONFIG="$AVD_HOME/$AVD_NAME.avd/config.ini"
+  [[ -s "$AVD_CONFIG" ]] || { echo "Cannot validate existing AVD configuration: $AVD_CONFIG" >&2; exit 2; }
+  grep -Eq "image\\.sysdir\\.1=.*android-$API_LEVEL/" "$AVD_CONFIG" || {
+    echo "AVD '$AVD_NAME' is not configured for API $API_LEVEL. Choose another --avd name or remove/recreate this AVD." >&2
+    exit 2
+  }
 fi
 SERIAL="emulator-$PORT"
-if adb devices | awk 'NR>1 {print $1}' | grep -Fxq "$SERIAL"; then echo "$SERIAL already exists; choose another --port." >&2; exit 2; fi
+DEVICE_LIST="$(adb devices)"
+if grep -Fxq "$SERIAL" < <(awk 'NR>1 {print $1}' <<< "$DEVICE_LIST"); then echo "$SERIAL already exists; choose another --port." >&2; exit 2; fi
 echo "Starting visible emulator $AVD_NAME ($SERIAL)..."
 emulator -avd "$AVD_NAME" -port "$PORT" -gpu auto -no-snapshot -no-boot-anim &
 EMULATOR_PID=$!
