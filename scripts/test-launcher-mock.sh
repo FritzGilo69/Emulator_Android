@@ -66,7 +66,7 @@ chmod +x "$BIN/emulator" "$BIN/adb" "$BIN/avdmanager"
 
 APK="$TMP_DIR/mock.apk"
 printf 'mock apk bytes' > "$APK"
-export ANDROID_HOME="$SDK" ANDROID_AVD_HOME="$AVD_HOME" PATH="$BIN:$PATH"
+export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK" ANDROID_AVD_HOME="$AVD_HOME" PATH="$BIN:$PATH"
 export MOCK_EMULATOR_PID_FILE="$TMP_DIR/emulator.pid"
 
 # Full mocked happy path: AVD reuse, numeric Build-Tools selection, boot, install, launch.
