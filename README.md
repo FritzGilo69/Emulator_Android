@@ -71,7 +71,7 @@ Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d
 
 ## Known limitations
 
-This is a hosted, headless emulator runner with downloadable visual evidence, **not a live interactive remote desktop**. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
+This is a hosted, headless emulator runner with downloadable visual evidence, **not a live interactive remote desktop**. GitHub-hosted Linux runners may not expose KVM; the workflow explicitly enables Android Emulator TCG software CPU emulation in that environment and allows a longer boot window. TCG is slower than hardware acceleration, so device boot and UI tests can take substantially longer. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
 
 The runner grants notification permission when the app declares it and can grant additional explicitly supplied runtime permissions. The baseline does not automatically understand every app's business logic. Permissions, network/API flows, authentication, purchases, media playback/downloads, notifications, background execution, persistence, accessibility, and device-specific behavior need app-specific instrumentation/UI tests and controlled test data. The default build environment uses Java 17 and Gradle 8.9; projects with different toolchain requirements may need corresponding workflow changes.
 
