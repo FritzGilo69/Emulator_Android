@@ -17,18 +17,20 @@ Open **Actions → Android APK Emulator Regression → Run workflow** and provid
 - `emulator_profile`: emulator hardware profile (default `pixel_2`)
 - `run_instrumentation_tests`: optionally run `connected<Variant>AndroidTest` on the booted emulator (default off)
 - `runtime_permissions`: optional comma-separated permissions to grant before launch; notification permission is granted automatically when present
+- `expected_ui_text`: optional comma-separated UI text tokens that must appear in the launch hierarchy XML; useful for catching blank or incorrect screens
 
 ## What the runner verifies
 
 1. Checks out the exact app source revision.
 2. Runs the selected variant's JVM unit tests and APK assembly.
-3. Finds APKs across flavor/build-type output folders, detects the actual package ID from the APK manifest (or checks it against the optional expected ID), and verifies APK signing.
-4. Installs the APK on a configurable Android emulator and launches it.
+3. Finds APKs across flavor/build-type output folders, detects the actual package ID from the APK manifest (or checks it against the optional expected ID), and verifies every matching APK signature.
+4. Installs a single APK with `adb install` or a split APK set with `adb install-multiple`.
 5. Verifies that the app process is alive and its activity is the currently resumed foreground activity.
-6. Optionally sends explicit `ACTION_SEND` and `ACTION_VIEW` intents and checks Android's activity launch result and foreground app.
-7. Optionally runs app-authored instrumentation tests on the live emulator.
-8. Captures PNG screenshots and UI hierarchy XML at launch, after intent tests, and at the end; records a short MP4 session.
-9. Collects logcat and attempts to capture failure-state evidence even when the emulator script exits with an error.
+6. When UI capture is enabled, verifies optional expected launch text and checks that the tested share/view URLs appear in the resulting UI hierarchy.
+7. Optionally sends explicit `ACTION_SEND` and `ACTION_VIEW` intents and checks Android's activity launch result and foreground app.
+8. Optionally runs app-authored instrumentation tests on the live emulator.
+9. Captures PNG screenshots and UI hierarchy XML at launch, after intent tests, and at the end; records a short MP4 session.
+10. Collects logcat, checks the Android crash buffer for app-specific fatal exceptions, and attempts to capture failure-state evidence even when the emulator script exits with an error.
 
 Artifacts are uploaded even when a test fails. Look in the workflow run's **Artifacts** section for the APK and `emulator-evidence` bundle.
 
@@ -58,6 +60,7 @@ jobs:
       emulator_api_level: 35
       emulator_profile: pixel_2
       run_instrumentation_tests: false
+      expected_ui_text: "Welcome,Sign in" # optional launch-screen assertions
 ```
 
 Change the module, variant, package ID, emulator configuration, and intent checks to match each app. Enable instrumentation only when the project has a working connected Android test setup. Private source repositories need a checkout token with read access; the default workflow is configured for public repositories.
