@@ -259,6 +259,9 @@ jobs:
             adb shell dumpsys window windows > emulator-evidence/launch-window.txt
             capture_ui_state launch
             if [ "$CAPTURE_UI" = "true" ]; then
+              test -s emulator-evidence/launch.xml
+              grep -Fq 'Video Downloader' emulator-evidence/launch.xml
+              grep -Fq 'Detect available formats' emulator-evidence/launch.xml
               adb shell screenrecord --time-limit 12 /sdcard/apk-ui-session.mp4 >/dev/null 2>&1
               adb pull /sdcard/apk-ui-session.mp4 emulator-evidence/apk-ui-session.mp4 >/dev/null
               test -s emulator-evidence/apk-ui-session.mp4
@@ -286,6 +289,10 @@ jobs:
               adb shell dumpsys activity activities > emulator-evidence/share-activity.txt
               grep -E "mResumedActivity|topResumedActivity" emulator-evidence/share-activity.txt | grep -Fq "$APP_ID/"
               capture_ui_state share
+              if [ "$CAPTURE_UI" = "true" ]; then
+                test -s emulator-evidence/share.xml
+                grep -Fq "$SHARE_URL" emulator-evidence/share.xml
+              fi
             fi
 
             if [ "$TEST_VIEW" = "true" ]; then
@@ -300,10 +307,16 @@ jobs:
               adb shell dumpsys activity activities > emulator-evidence/view-activity.txt
               grep -E "mResumedActivity|topResumedActivity" emulator-evidence/view-activity.txt | grep -Fq "$APP_ID/"
               capture_ui_state view
+              if [ "$CAPTURE_UI" = "true" ]; then
+                test -s emulator-evidence/view.xml
+                grep -Fq "$VIEW_URL" emulator-evidence/view.xml
+              fi
             fi
 
             adb logcat -d -t 12000 > emulator-evidence/emulator-logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: $APP_ID" emulator-evidence/emulator-logcat.txt; then
+            adb logcat -b crash -d > emulator-evidence/crash-buffer.txt
+            if grep -Fq "Process: $APP_ID" emulator-evidence/crash-buffer.txt && grep -Fq "FATAL EXCEPTION" emulator-evidence/crash-buffer.txt; then
+              echo "The tested application crashed; see crash-buffer.txt and emulator-logcat.txt."
               exit 1
             fi
             adb shell dumpsys activity activities > emulator-evidence/final-activity.txt
