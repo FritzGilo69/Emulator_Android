@@ -1,0 +1,9 @@
+{
+  "name": "emulator-android-session-manager",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
