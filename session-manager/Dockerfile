@@ -15,6 +15,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python${PYTHON_VERSION} python${PYTHON_VERSION}-venv python${PYTHON_VERSION}-dev \
     && rm -rf /var/lib/apt/lists/*
 
+COPY session-manager/patches/enable-ice-servers.py /tmp/enable-ice-servers.py
+
 RUN git init /tmp/android-emulator-container-scripts \
     && git -C /tmp/android-emulator-container-scripts remote add origin https://github.com/google/android-emulator-container-scripts.git \
     && git -C /tmp/android-emulator-container-scripts fetch --depth=1 origin ${GOOGLE_EMULATOR_SCRIPTS_REF} \
@@ -22,6 +24,8 @@ RUN git init /tmp/android-emulator-container-scripts \
     && python${PYTHON_VERSION} -m venv /opt/emulator-gateway-venv \
     && /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/android-emulator-container-scripts/gateway \
     && rm -rf /tmp/android-emulator-container-scripts \
+    && /opt/emulator-gateway-venv/bin/python /tmp/enable-ice-servers.py \
+    && rm -f /tmp/enable-ice-servers.py \
     && /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
 
 # Fail the image build early if the selected Google base does not contain the
