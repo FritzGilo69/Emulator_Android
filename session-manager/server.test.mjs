@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ownerDigest, parseSessionPath, sessionIsExpired } from "./server.mjs";
+import { hasSessionCapacity, ownerDigest, parseSessionPath, sessionIsExpired } from "./server.mjs";
 
 test("owner digest is stable and does not reveal the email", () => {
   const a = ownerDigest("User@example.com", "test-secret");
@@ -27,4 +27,12 @@ test("session paths are parsed and traversal paths are not accepted as IDs", () 
 test("session expiry uses the supplied clock", () => {
   assert.equal(sessionIsExpired({ expiresAt: 1000 }, 999), false);
   assert.equal(sessionIsExpired({ expiresAt: 1000 }, 1000), true);
+});
+
+test("global session capacity includes sessions currently being provisioned", () => {
+  assert.equal(hasSessionCapacity(0, 0, 1), true);
+  assert.equal(hasSessionCapacity(0, 1, 1), false);
+  assert.equal(hasSessionCapacity(1, 0, 1), false);
+  assert.equal(hasSessionCapacity(3, 2, 8), true);
+  assert.equal(hasSessionCapacity(3, 5, 8), false);
 });
