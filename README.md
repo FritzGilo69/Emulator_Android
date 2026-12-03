@@ -10,7 +10,7 @@ Open **Actions → Android APK Emulator Regression → Run workflow** and provid
 - `source_ref`: branch, tag, or commit SHA
 - `gradle_module`: application module (usually `app`)
 - `build_variant`: usually `debug`
-- `application_id`: exact APK package/application ID
+- `application_id`: optional expected package ID; leave blank to auto-detect it from the built APK
 - `test_share_intent` / `test_view_intent`: enable only when supported by the app
 - `capture_ui`: capture screenshots, UI hierarchy XML, and a short screen recording (default on)
 - `emulator_api_level`: Android emulator API level (default 35)
@@ -21,7 +21,7 @@ Open **Actions → Android APK Emulator Regression → Run workflow** and provid
 
 1. Checks out the exact app source revision.
 2. Runs the selected variant's JVM unit tests and APK assembly.
-3. Locates the APK, reads its actual package ID from the APK manifest, compares it with the supplied ID, and verifies APK signing.
+3. Finds APKs across flavor/build-type output folders, detects the actual package ID from the APK manifest (or checks it against the optional expected ID), and verifies APK signing.
 4. Installs the APK on a configurable Android emulator and launches it.
 5. Verifies that the app process is alive and its activity is the currently resumed foreground activity.
 6. Optionally sends explicit `ACTION_SEND` and `ACTION_VIEW` intents and checks Android's activity launch result and foreground app.
