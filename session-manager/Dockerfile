@@ -23,19 +23,28 @@ RUN mkdir -p /opt/python \
 # Fetch the upstream source archive at an immutable commit; no git/apt packages
 # are needed in the legacy emulator image.
 ADD https://github.com/google/android-emulator-container-scripts/archive/${GOOGLE_EMULATOR_SCRIPTS_REF}.tar.gz /tmp/google-emulator-scripts.tar.gz
-RUN mkdir -p /tmp/google-emulator-container-scripts \
-    && tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1 \
-    && PROTO_DIR="$(find /android/sdk -type f -name rtc_service_v2.proto -printf '%h\n' -quit)" \
-    && test -n "$PROTO_DIR" \
-    && test -s "$PROTO_DIR/emulator_controller.proto" \
-    && test -s "$PROTO_DIR/ice_config.proto" \
-    && BAZEL_ROOT=/tmp/aemu-source \
-    && mkdir -p "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc" \
-    && cp "$PROTO_DIR/emulator_controller.proto" "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/" \
-    && cp "$PROTO_DIR/rtc_service_v2.proto" "$PROTO_DIR/ice_config.proto" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/" \
-    && BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway \
-    && rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source \
-    && /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
+RUN set -eux; \
+    mkdir -p /tmp/google-emulator-container-scripts; \
+    tar -xzf /tmp/google-emulator-scripts.tar.gz -C /tmp/google-emulator-container-scripts --strip-components=1; \
+    PROTO_ROOT="$(find /android/sdk -type f -name rtc_service_v2.proto -printf '%h\\n' -quit)"; \
+    CONTROLLER_PROTO="$(find /android/sdk -type f -name emulator_controller.proto -print -quit)"; \
+    ICE_PROTO="$(find /android/sdk -type f -name ice_config.proto -print -quit)"; \
+    if [ -z "$PROTO_ROOT" ] || [ -z "$CONTROLLER_PROTO" ] || [ -z "$ICE_PROTO" ]; then \
+      echo "Required emulator proto files were not found in /android/sdk."; \
+      echo "rtc_service_v2.proto directory: ${PROTO_ROOT:-MISSING}"; \
+      echo "emulator_controller.proto: ${CONTROLLER_PROTO:-MISSING}"; \
+      echo "ice_config.proto: ${ICE_PROTO:-MISSING}"; \
+      find /android/sdk -type f -name '*.proto' -print | head -100; \
+      exit 1; \
+    fi; \
+    BAZEL_ROOT=/tmp/aemu-source; \
+    mkdir -p "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc"; \
+    cp "$CONTROLLER_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/emulator-controller/emulator_controller.proto"; \
+    cp "$PROTO_ROOT/rtc_service_v2.proto" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/rtc_service_v2.proto"; \
+    cp "$ICE_PROTO" "$BAZEL_ROOT/hardware/google/aemu/protos/services/webrtc/ice_config.proto"; \
+    BAZEL_ROOT="$BAZEL_ROOT" /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/google-emulator-container-scripts/gateway; \
+    rm -rf /tmp/google-emulator-container-scripts /tmp/google-emulator-scripts.tar.gz /tmp/aemu-source; \
+    /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
 
 COPY session-manager/patches/enable-ice-servers.py /tmp/enable-ice-servers.py
 RUN /opt/emulator-gateway-venv/bin/python /tmp/enable-ice-servers.py \
