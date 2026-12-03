@@ -176,7 +176,7 @@ async function recoverSessions() {
     } catch { /* Ignore containers that disappear during recovery. */ }
   }
   const networks = await runDocker(["network", "ls", "--quiet", "--filter", "label=emulator-android.managed=true"]).catch(() => "");
-  for (const networkId of networks.split(/\\s+/).filter(Boolean)) {
+  for (const networkId of networks.split(/\s+/).filter(Boolean)) {
     try {
       const network = JSON.parse(await runDocker(["network", "inspect", networkId]))[0];
       if (![...sessions.values()].some(session => session.networkName === network.Name)) {
