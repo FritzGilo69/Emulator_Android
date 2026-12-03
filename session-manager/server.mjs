@@ -3,6 +3,12 @@ import net from "node:net";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { URL, pathToFileURL } from "node:url";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 function boundedInteger(name, fallback, min, max) {
   const raw = process.env[name] || String(fallback);
@@ -45,6 +51,7 @@ const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
 const CPU = process.env.SESSION_CPU_LIMIT || "4";
 const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
 const ENABLE_KVM = process.env.SESSION_ENABLE_KVM === "true";
+const MAX_APK_BYTES = 256 * 1024 * 1024;
 const sessions = new Map();
 let pendingSessions = 0;
 const locks = new Map();
@@ -111,6 +118,13 @@ function checkRate(ownerHash) {
 function publicSession(session) {
   return { id: session.id, state: session.state, createdAt: session.createdAt, expiresAt: session.expiresAt, gatewayPath: `/session/${session.id}` };
 }
+export function validateApkUploadHeaders(contentType, contentLength) {
+  const type = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/vnd.android.package-archive" && type !== "application/octet-stream") return { ok: false, status: 415, error: "Upload must be an APK file" };
+  if (contentLength != null && (!/^\\d+$/.test(String(contentLength)) || Number(contentLength) > MAX_APK_BYTES)) return { ok: false, status: 413, error: "APK exceeds the 256 MiB upload limit" };
+  return { ok: true };
+}
+
 export function isEmulatorReadyResponse(statusCode, body) {
   if (statusCode !== 200 || typeof body !== "string" || body.length > 1_048_576) return false;
   try {
@@ -255,6 +269,28 @@ async function recoverSessions() {
     } catch { /* Ignore networks removed during recovery. */ }
   }
 }
+async function installApk(session, req) {
+  const validation = validateApkUploadHeaders(req.headers["content-type"], req.headers["content-length"]);
+  if (!validation.ok) throw Object.assign(new Error(validation.error), { statusCode: validation.status });
+  const directory = await mkdtemp(join(tmpdir(), "emulator-apk-"));
+  const hostFile = join(directory, "upload.apk");
+  let total = 0;
+  const limiter = new Transform({ transform(chunk, encoding, callback) {
+    total += chunk.length;
+    if (total > MAX_APK_BYTES) callback(Object.assign(new Error("APK exceeds the 256 MiB upload limit"), { statusCode: 413 }));
+    else callback(null, chunk);
+  }});
+  try {
+    await pipeline(req, limiter, createWriteStream(hostFile, { flags: "wx", mode: 0o600 }));
+    if (!total) throw Object.assign(new Error("Uploaded APK is empty"), { statusCode: 400 });
+    await runDocker(["cp", hostFile, `${session.containerId}:/tmp/emulator-upload.apk`]);
+    const output = await runDocker(["exec", session.containerId, "adb", "install", "-r", "/tmp/emulator-upload.apk"], 180_000);
+    return { installed: true, bytes: total, output: output.slice(-2000) };
+  } finally {
+    await runDocker(["exec", session.containerId, "rm", "-f", "/tmp/emulator-upload.apk"]).catch(() => {});
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 function proxyRequest(req, res, session, path) {
   const proxy = http.request({ hostname: "127.0.0.1", port: session.hostPort, method: req.method, path, headers: { ...Object.fromEntries(Object.entries(req.headers).filter(([key]) => key.toLowerCase() !== "x-authenticated-user")), host: `127.0.0.1:${session.hostPort}` } }, upstream => {
     res.writeHead(upstream.statusCode || 502, upstream.headers);
@@ -280,6 +316,18 @@ const server = http.createServer(async (req, res) => {
       if (existing) return send(res, 200, publicSession(existing));
       try { const session = await createSession(ownerHash); return send(res, 201, publicSession(session)); }
       catch (error) { return send(res, 503, { error: error.message }); }
+    }).catch(error => send(res, 500, { error: error.message }));
+  }
+  const apkMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/apk$/i);
+  if (apkMatch && req.method === "POST") {
+    return lockFor(ownerHash, async () => {
+      const session = sessions.get(apkMatch[1]);
+      if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
+        req.resume();
+        return send(res, 404, { error: "Session not found or expired" });
+      }
+      try { return send(res, 200, await installApk(session, req)); }
+      catch (error) { return send(res, error.statusCode || 502, { error: error.message }); }
     }).catch(error => send(res, 500, { error: error.message }));
   }
   const stopMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})$/i);
