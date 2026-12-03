@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasSessionCapacity, ownerDigest, parseSessionPath, sessionIsExpired } from "./server.mjs";
+import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired } from "./server.mjs";
 
 test("owner digest is stable and does not reveal the email", () => {
   const a = ownerDigest("User@example.com", "test-secret");
@@ -35,4 +35,12 @@ test("global session capacity includes sessions currently being provisioned", ()
   assert.equal(hasSessionCapacity(1, 0, 1), false);
   assert.equal(hasSessionCapacity(3, 2, 8), true);
   assert.equal(hasSessionCapacity(3, 5, 8), false);
+});
+
+test("gateway readiness requires a successful emulator boot status", () => {
+  assert.equal(isEmulatorReadyResponse(200, JSON.stringify({ booted: true })), true);
+  assert.equal(isEmulatorReadyResponse(200, JSON.stringify({ booted: false })), false);
+  assert.equal(isEmulatorReadyResponse(503, JSON.stringify({ booted: true })), false);
+  assert.equal(isEmulatorReadyResponse(200, "not-json"), false);
+  assert.equal(isEmulatorReadyResponse(200, "x".repeat(1_048_577)), false);
 });
