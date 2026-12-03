@@ -1,0 +1,145 @@
+import { useMemo, useRef, useState } from "react";
+import { Emulator } from "android-emulator-webrtc";
+
+const initialGps = { latitude: "37.422", longitude: "-122.0841", altitude: "0", heading: "0", speed: "0" };
+
+export default function App() {
+  const emulatorRef = useRef(null);
+  const [gateway, setGateway] = useState("http://localhost:8080");
+  const [token, setToken] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [state, setState] = useState("disconnected");
+  const [error, setError] = useState("");
+  const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(0.7);
+  const [gps, setGps] = useState(initialGps);
+  const [gpsEnabled, setGpsEnabled] = useState(false);
+
+  const auth = useMemo(() => token.trim() ? ({
+    authHeader: () => ({ Authorization: `Bearer ${token.trim()}` }),
+    unauthorized: () => {
+      setState("disconnected");
+      setError("Gateway rejected the session token. Re-authenticate and reconnect.");
+    }
+  }) : null, [token]);
+
+  function connect(event) {
+    event.preventDefault();
+    setError("");
+    setState("connecting");
+    setConnected(true);
+  }
+
+  function disconnect() {
+    setConnected(false);
+    setState("disconnected");
+    setError("");
+  }
+
+  function sendKey(key) {
+    if (!emulatorRef.current) return;
+    emulatorRef.current.sendKey(key);
+  }
+
+  const gpsPayload = gpsEnabled ? Object.fromEntries(
+    Object.entries(gps).map(([key, value]) => [key, Number(value)])
+  ) : undefined;
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">A</div>
+          <div><strong>Emulator Android</strong><span>Remote device workspace</span></div>
+        </div>
+        <div className={`connection-pill ${state}`}><i />{state}</div>
+      </header>
+
+      <section className="intro">
+        <div>
+          <p className="eyebrow">ANDROID DEVICE LAB</p>
+          <h1>Test on a real Android environment.</h1>
+          <p className="subhead">Connect to your secured emulator gateway to view the live device, interact with apps, and control hardware inputs.</p>
+        </div>
+      </section>
+
+      <section className="workspace">
+        <div className="device-column">
+          <div className="panel device-panel">
+            <div className="panel-heading">
+              <div><strong>Device screen</strong><span>Live WebRTC stream</span></div>
+              <div className="screen-actions">
+                <button className="icon-button" onClick={() => setMuted(!muted)} disabled={!connected} title={muted ? "Unmute audio" : "Mute audio"}>{muted ? "Audio off" : "Audio on"}</button>
+                <button className="icon-button" onClick={disconnect} disabled={!connected}>Disconnect</button>
+              </div>
+            </div>
+            <div className="screen-stage">
+              {connected ? (
+                <Emulator
+                  ref={emulatorRef}
+                  uri={gateway.trim()}
+                  auth={auth}
+                  muted={muted}
+                  volume={volume}
+                  gps={gpsPayload}
+                  width={undefined}
+                  height={undefined}
+                  onStateChange={(next) => setState(next)}
+                  onError={(err) => setError(err?.message || String(err))}
+                />
+              ) : (
+                <div className="screen-placeholder">
+                  <div className="phone-outline"><div className="phone-speaker" /><div className="phone-orbit">A</div><div className="phone-home" /></div>
+                  <strong>Your emulator screen appears here</strong>
+                  <span>Connect to a running, authenticated gateway to begin.</span>
+                </div>
+              )}
+            </div>
+            <div className="device-footer"><span>Interactive display</span><span>Touch · Mouse · Keyboard · Audio</span></div>
+          </div>
+          <div className="panel hardware-panel">
+            <div className="panel-heading"><div><strong>Hardware controls</strong><span>Send device buttons to Android</span></div></div>
+            <div className="hardware-buttons">
+              <button onClick={() => sendKey("GoBack")} disabled={!connected}>Back</button>
+              <button onClick={() => sendKey("GoHome")} disabled={!connected}>Home</button>
+              <button onClick={() => sendKey("AppSwitch")} disabled={!connected}>Recent apps</button>
+              <button onClick={() => sendKey("Power")} disabled={!connected}>Power</button>
+              <button onClick={() => sendKey("AudioVolumeDown")} disabled={!connected}>Volume −</button>
+              <button onClick={() => sendKey("AudioVolumeUp")} disabled={!connected}>Volume +</button>
+            </div>
+            <label className="range-row"><span>Audio volume</span><input type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))} /><output>{Math.round(volume * 100)}%</output></label>
+          </div>
+        </div>
+
+        <aside className="side-column">
+          <form className="panel connect-panel" onSubmit={connect}>
+            <div className="panel-heading"><div><strong>Gateway connection</strong><span>Secure signaling endpoint</span></div></div>
+            <label>Gateway URL<input value={gateway} onChange={(e) => setGateway(e.target.value)} placeholder="https://your-gateway.example.com" required /></label>
+            <label>Session token <span className="optional">optional if gateway is local and unauthenticated</span><input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token" autoComplete="off" /></label>
+            <p className="security-note">Tokens stay in this page's memory and are not saved to local storage. Use HTTPS outside localhost.</p>
+            <button className="primary-button" type="submit" disabled={connected || !gateway.trim()}>Connect to emulator</button>
+            {connected && <button className="secondary-button" type="button" onClick={disconnect}>End session</button>}
+            {error && <p className="error-message" role="alert">{error}</p>}
+          </form>
+
+          <section className="panel gps-panel">
+            <div className="panel-heading"><div><strong>Mock location</strong><span>Send GPS coordinates to the device</span></div></div>
+            <label className="toggle-row"><span>Enable location override</span><input type="checkbox" checked={gpsEnabled} onChange={(e) => setGpsEnabled(e.target.checked)} /></label>
+            <div className="gps-grid">
+              {Object.entries(gps).map(([key, value]) => (
+                <label key={key}>{key}<input type="number" step="any" value={value} onChange={(e) => setGps((old) => ({ ...old, [key]: e.target.value }))} disabled={!gpsEnabled} /></label>
+              ))}
+            </div>
+            <p className="security-note">Location updates require gateway support. Disable the override to stop sending mock coordinates.</p>
+          </section>
+
+          <section className="notice-panel">
+            <strong>Gateway required</strong>
+            <p>This web client does not start an emulator by itself. Start the Android Emulator and its WebRTC gateway first. Never expose the emulator's native gRPC port directly to the internet.</p>
+          </section>
+        </aside>
+      </section>
+      <footer>Emulator Android · Browser control surface · WebRTC gateway integration</footer>
+    </main>
+  );
+}
