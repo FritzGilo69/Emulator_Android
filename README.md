@@ -89,7 +89,7 @@ This local visible mode requires a desktop session and a host capable of running
 
 For a live browser screen with remote touch, keyboard, and audio, the recommended direction is Google's Android Emulator WebRTC gateway and its browser client. The browser client streams media over WebRTC and forwards input events through a gateway to the emulator's native gRPC interface. See [Google's WebRTC container architecture](https://github.com/google/android-emulator-container-scripts) and [browser client](https://github.com/google/android-emulator-webrtc).
 
-This remote mode is not implemented by the local launcher. Before exposing it beyond localhost, the gateway must enforce authenticated sessions, per-session emulator isolation, TLS, origin checks, short-lived credentials, rate limits, and network isolation; the emulator's native gRPC endpoint must never be exposed directly to an untrusted network.
+This remote mode is not implemented by the local launcher. Do not expose Google's sample gateway directly: its current sample implementation binds to `0.0.0.0`, returns wildcard CORS, and does not authenticate browser WebSocket signaling. The UI's bearer token applies to REST requests only; the upstream WebRTC client does not attach it to the WebSocket. A production gateway must enforce authenticated WebSocket sessions (for example, same-origin HttpOnly session cookies), REST authorization, strict origin allowlists, TLS, per-session emulator isolation, short-lived credentials, rate limits, and network isolation. The emulator's native gRPC endpoint must never be exposed directly to an untrusted network.
 
 ## Known limitations
 
