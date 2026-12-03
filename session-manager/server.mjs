@@ -111,28 +111,55 @@ function checkRate(ownerHash) {
 function publicSession(session) {
   return { id: session.id, state: session.state, createdAt: session.createdAt, expiresAt: session.expiresAt, gatewayPath: `/session/${session.id}` };
 }
-function waitForPort(port, timeoutMs = 45_000) {
+export function isEmulatorReadyResponse(statusCode, body) {
+  if (statusCode !== 200 || typeof body !== "string" || body.length > 1_048_576) return false;
+  try {
+    const payload = JSON.parse(body);
+    return payload?.booted === true;
+  } catch {
+    return false;
+  }
+}
+
+function waitForGateway(port, timeoutMs = 120_000) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const retry = () => {
+      if (settled) return;
+      if (Date.now() - started >= timeoutMs) {
+        settled = true;
+        reject(new Error("Android emulator gateway did not report booted=true before timeout"));
+      } else {
+        setTimeout(probe, 1000);
+      }
+    };
     const probe = () => {
-      const socket = net.connect({ host: "127.0.0.1", port });
-      let finished = false;
-      const retry = () => {
-        if (finished) return;
-        finished = true;
-        socket.destroy();
-        if (Date.now() - started > timeoutMs) reject(new Error("Gateway did not become reachable before timeout"));
-        else setTimeout(probe, 500);
-      };
-      socket.setTimeout(1500);
-      socket.once("connect", () => {
-        if (finished) return;
-        finished = true;
-        socket.destroy();
-        resolve();
+      if (settled) return;
+      const request = http.get({
+        hostname: "127.0.0.1",
+        port,
+        path: "/api/v1/emulator/status",
+        timeout: 3000,
+        headers: { accept: "application/json" }
+      }, response => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", chunk => {
+          body += chunk;
+          if (body.length > 1_048_576) response.destroy();
+        });
+        response.on("end", () => {
+          if (settled) return;
+          if (isEmulatorReadyResponse(response.statusCode, body)) {
+            settled = true;
+            resolve();
+          } else retry();
+        });
+        response.on("error", retry);
       });
-      socket.once("error", retry);
-      socket.once("timeout", retry);
+      request.on("timeout", () => request.destroy());
+      request.on("error", retry);
     };
     probe();
   });
@@ -175,7 +202,7 @@ async function createSession(ownerHash) {
       const match = mapping.match(/127\.0\.0\.1:(\d+)/);
       if (!match) throw new Error("Docker did not publish the gateway on loopback");
       const hostPort = Number(match[1]);
-      await waitForPort(hostPort);
+      await waitForGateway(hostPort);
       const session = { id, name, networkName, containerId, hostPort, ownerHash, createdAt, expiresAt, state: "running" };
       sessions.set(id, session);
       return session;
