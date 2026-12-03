@@ -45,6 +45,10 @@ Android Emulator
 7. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
 8. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
 
+## Install an APK into a browser session
+
+After creating an isolated session, the browser UI accepts one APK file up to 256 MiB. The authenticated endpoint is `POST /control/sessions/{session-id}/apk` with the APK bytes as the request body and content type `application/vnd.android.package-archive` (or `application/octet-stream`). The session manager checks the authenticated owner, streams the file through a size-limited temporary file, copies it into that session's container, runs `adb install -r`, and removes both temporary copies. It does not accept a client-supplied path or shell command. Split APK sets are currently supported by the local launcher and CI workflow, but not by this browser upload control. Treat APKs as untrusted code and run the service on an isolated host with egress controls.
+
 ## Security properties and limits
 
 - The UI and gateway share one HTTPS origin. Browsers automatically attach the OAuth2 Proxy session cookie to same-origin WebSocket handshakes; the gateway REST and signaling routes both pass through Nginx `auth_request`.
