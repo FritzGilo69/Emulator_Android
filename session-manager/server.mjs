@@ -223,10 +223,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   sweeper.unref();
   process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
   process.on("SIGINT", () => { clearInterval(sweeper); server.close(); });
-  const sweeper = setInterval(() => {
-    for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
-  }, 15_000);
-  sweeper.unref();
-  process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
-  process.on("SIGINT", () => { clearInterval(sweeper); server.close(); });
 }
