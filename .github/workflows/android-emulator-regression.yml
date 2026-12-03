@@ -228,7 +228,7 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            mapfile -t APK_FILES < <(printf '%s\\n' "$APK_PATHS" | sed '/^$/d')
+            mapfile -t APK_FILES < <(printf '%s\n' "$APK_PATHS" | sed '/^$/d')
             [ "${#APK_FILES[@]}" -gt 0 ]
             for APK_FILE in "${APK_FILES[@]}"; do test -s "$APK_FILE"; done
             mkdir -p emulator-evidence
@@ -296,7 +296,7 @@ jobs:
               SHARE_URL="https://example.com/emulator-share-check"
               adb shell am force-stop "$APP_ID"
               SHARE_RESULT="$(adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$SHARE_URL" -p "$APP_ID" 2>&1)"
-              printf "%s\\n" "$SHARE_RESULT" > emulator-evidence/share-result.txt
+              printf "%s\n" "$SHARE_RESULT" > emulator-evidence/share-result.txt
               printf "%s" "$SHARE_RESULT" | grep -q "Status: ok"
               printf "%s" "$SHARE_RESULT" | grep -Fq "$APP_ID/"
               sleep 2
@@ -314,7 +314,7 @@ jobs:
               VIEW_URL="https://example.com/emulator-view-check"
               adb shell am force-stop "$APP_ID"
               VIEW_RESULT="$(adb shell am start -W -a android.intent.action.VIEW -d "$VIEW_URL" -p "$APP_ID" 2>&1)"
-              printf "%s\\n" "$VIEW_RESULT" > emulator-evidence/view-result.txt
+              printf "%s\n" "$VIEW_RESULT" > emulator-evidence/view-result.txt
               printf "%s" "$VIEW_RESULT" | grep -q "Status: ok"
               printf "%s" "$VIEW_RESULT" | grep -Fq "$APP_ID/"
               sleep 2
