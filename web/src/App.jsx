@@ -92,7 +92,7 @@ export default function App() {
             <div className="panel-heading">
               <div><strong>Device screen</strong><span>Live WebRTC stream</span></div>
               <div className="screen-actions">
-                <button className="icon-button" onClick={() => setMuted(!muted)} disabled={!connected} title={muted ? "Unmute audio" : "Mute audio"}>{muted ? "Audio off" : "Audio on"}</button>
+                <button className="icon-button" onClick={() => setMuted(!muted)} disabled={state !== "connected"} title={muted ? "Unmute audio" : "Mute audio"}>{muted ? "Audio off" : "Audio on"}</button>
                 <button className="icon-button" onClick={disconnect} disabled={!connected}>Disconnect</button>
               </div>
             </div>
@@ -127,12 +127,12 @@ export default function App() {
           <div className="panel hardware-panel">
             <div className="panel-heading"><div><strong>Hardware controls</strong><span>Send device buttons to Android</span></div></div>
             <div className="hardware-buttons">
-              <button onClick={() => sendKey("GoBack")} disabled={!connected}>Back</button>
-              <button onClick={() => sendKey("GoHome")} disabled={!connected}>Home</button>
-              <button onClick={() => sendKey("AppSwitch")} disabled={!connected}>Recent apps</button>
-              <button onClick={() => sendKey("Power")} disabled={!connected}>Power</button>
-              <button onClick={() => sendKey("AudioVolumeDown")} disabled={!connected}>Volume −</button>
-              <button onClick={() => sendKey("AudioVolumeUp")} disabled={!connected}>Volume +</button>
+              <button onClick={() => sendKey("GoBack")} disabled={state !== "connected"}>Back</button>
+              <button onClick={() => sendKey("GoHome")} disabled={state !== "connected"}>Home</button>
+              <button onClick={() => sendKey("AppSwitch")} disabled={state !== "connected"}>Recent apps</button>
+              <button onClick={() => sendKey("Power")} disabled={state !== "connected"}>Power</button>
+              <button onClick={() => sendKey("AudioVolumeDown")} disabled={state !== "connected"}>Volume −</button>
+              <button onClick={() => sendKey("AudioVolumeUp")} disabled={state !== "connected"}>Volume +</button>
             </div>
             <label className="range-row"><span>Audio volume</span><input type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))} /><output>{Math.round(volume * 100)}%</output></label>
           </div>
