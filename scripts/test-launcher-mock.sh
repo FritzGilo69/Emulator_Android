@@ -15,7 +15,11 @@ echo "package: name='wrong.lexical.version' versionCode='1' versionName='1'"
 AAPT
 cat > "$SDK/build-tools/35.0.0/aapt" <<'AAPT'
 #!/usr/bin/env bash
-echo "package: name='com.example.mock' versionCode='1' versionName='1'"
+if [[ "${3:-}" == *bad-split.apk ]]; then
+  echo "package: name='com.example.other' versionCode='1' versionName='1'"
+else
+  echo "package: name='com.example.mock' versionCode='1' versionName='1'"
+fi
 AAPT
 chmod +x "$SDK"/build-tools/*/aapt
 
@@ -34,6 +38,7 @@ if [[ "${1:-}" == "devices" ]]; then
   exit 0
 fi
 if [[ "${1:-}" == "-s" ]]; then shift 2; fi
+printf '%s\n' "$*" >> "$MOCK_ADB_LOG"
 case "${1:-} ${2:-}" in
   "get-state ")
     if [[ "${MOCK_BOOTED:-1}" == "1" ]]; then echo device; else exit 1; fi
@@ -71,11 +76,34 @@ chmod +x "$BIN/emulator" "$BIN/adb" "$BIN/avdmanager"
 APK="$TMP_DIR/mock.apk"
 printf 'mock apk bytes' > "$APK"
 export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK" ANDROID_AVD_HOME="$AVD_HOME" PATH="$BIN:$PATH"
-export MOCK_EMULATOR_PID_FILE="$TMP_DIR/emulator.pid" MOCK_AVDMANAGER_LOG="$TMP_DIR/avdmanager.log"
+export MOCK_EMULATOR_PID_FILE="$TMP_DIR/emulator.pid" MOCK_AVDMANAGER_LOG="$TMP_DIR/avdmanager.log" MOCK_ADB_LOG="$TMP_DIR/adb.log"
 
 # Full mocked happy path: AVD reuse, numeric Build-Tools selection, boot, install, launch.
 MOCK_BOOTED=1 bash "$ROOT_DIR/scripts/run-emulator.sh" --avd Mock_API_35 "$APK" > "$TMP_DIR/happy.log" 2>&1
 grep -Fq 'Launching com.example.mock' "$TMP_DIR/happy.log"
+grep -Fq 'install -r' "$MOCK_ADB_LOG"
+
+# Split APK sets must use install-multiple and mismatched package IDs must be rejected.
+SPLIT_APK="$TMP_DIR/config.split.apk"
+BAD_SPLIT="$TMP_DIR/bad-split.apk"
+printf 'split apk bytes' > "$SPLIT_APK"
+printf 'bad split bytes' > "$BAD_SPLIT"
+MOCK_BOOTED=1 bash "$ROOT_DIR/scripts/run-emulator.sh" --avd Mock_API_35 "$APK" "$SPLIT_APK" > "$TMP_DIR/split.log" 2>&1
+grep -Fq 'install-multiple -r' "$MOCK_ADB_LOG"
+if bash "$ROOT_DIR/scripts/run-emulator.sh" --avd Mock_API_35 "$APK" "$BAD_SPLIT" > "$TMP_DIR/mismatch.log" 2>&1; then
+  echo "Launcher unexpectedly accepted split APKs with different package IDs." >&2
+  exit 1
+fi
+grep -Fq 'Split APK package mismatch' "$TMP_DIR/mismatch.log"
+
+# Existing AVDs configured for another API level must be rejected.
+printf 'image.sysdir.1=system-images/android-34/google_apis/x86_64/\n' > "$AVD_HOME/Mock_API_35.avd/config.ini"
+if bash "$ROOT_DIR/scripts/run-emulator.sh" --avd Mock_API_35 "$APK" > "$TMP_DIR/avd-mismatch.log" 2>&1; then
+  echo "Launcher unexpectedly reused an AVD with a mismatched API level." >&2
+  exit 1
+fi
+grep -Fq 'is not configured for API 35' "$TMP_DIR/avd-mismatch.log"
+printf 'image.sysdir.1=system-images/android-35/google_apis/x86_64/\n' > "$AVD_HOME/Mock_API_35.avd/config.ini"
 
 # New AVD creation must honor the requested hardware profile.
 MOCK_AVD_EXISTS=0 MOCK_BOOTED=1 bash "$ROOT_DIR/scripts/run-emulator.sh" --device pixel_6 --avd New_API_35 "$APK" > "$TMP_DIR/create.log" 2>&1
