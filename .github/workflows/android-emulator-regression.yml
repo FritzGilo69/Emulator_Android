@@ -188,6 +188,13 @@ jobs:
           set -euo pipefail
           AAPT="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/$API_LEVEL.0.0/apksigner"
+          for TOOL in "$AAPT" "$APKSIGNER"; do
+            if [ ! -x "$TOOL" ]; then
+              echo "Required Android build tool is missing or not executable: $TOOL"
+              find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f \( -name aapt -o -name apksigner \) -print || true
+              exit 1
+            fi
+          done
           VARIANT_PATH="$(printf '%s' "$VARIANT" | sed -E 's/([a-z0-9])([A-Z])/\\1\\/\\2/g' | tr '[:upper:]' '[:lower:]')"
           OUTPUT_DIR="$MODULE/build/outputs/apk"
           if [ ! -d "$OUTPUT_DIR" ]; then
@@ -204,7 +211,9 @@ jobs:
           ACTUAL_APP_ID=""
           for CANDIDATE in "${CANDIDATES[@]}"; do
             test -s "$CANDIDATE" || continue
-            CANDIDATE_APP_ID="$("$AAPT" dump badging "$CANDIDATE" | awk -F"'" '/^package:/ {print $2; exit}')"
+            # Do not exit awk early: with pipefail enabled, aapt can receive SIGPIPE
+            # while still writing badging output and falsely fail this command.
+            CANDIDATE_APP_ID="$("$AAPT" dump badging "$CANDIDATE" | awk -F"'" '/^package:/ && !found {print $2; found=1}')"
             if [ -n "$CANDIDATE_APP_ID" ] && { [ -z "$APP_ID" ] || [ "$CANDIDATE_APP_ID" = "$APP_ID" ]; }; then
               if [ -z "$ACTUAL_APP_ID" ]; then ACTUAL_APP_ID="$CANDIDATE_APP_ID"; fi
               [ "$CANDIDATE_APP_ID" = "$ACTUAL_APP_ID" ] || continue
