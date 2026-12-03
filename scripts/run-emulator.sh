@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 usage() {
   cat <<'USAGE'
-Usage: scripts/run-emulator.sh [--api LEVEL] [--avd NAME] [--port PORT] APK [SPLIT_APK ...]
+Usage: scripts/run-emulator.sh [--api LEVEL] [--avd NAME] [--device PROFILE] [--port PORT] APK [SPLIT_APK ...]
 Starts a visible Android Emulator, installs APK(s), launches the app, and keeps the device running.
 Requires Android SDK emulator, adb, avdmanager, build-tools/aapt, and a Google APIs x86_64 system image.
 Set ANDROID_HOME or ANDROID_SDK_ROOT.
@@ -10,12 +10,14 @@ USAGE
 }
 API_LEVEL=35
 AVD_NAME=Emulator_Android_API_35
+DEVICE_PROFILE=pixel_2
 PORT=5554
 APK_FILES=()
 while (($#)); do
   case "$1" in
     --api) (($# >= 2)) || { echo "Missing --api value" >&2; exit 2; }; API_LEVEL="$2"; shift 2 ;;
     --avd) (($# >= 2)) || { echo "Missing --avd value" >&2; exit 2; }; AVD_NAME="$2"; shift 2 ;;
+    --device) (($# >= 2)) || { echo "Missing --device value" >&2; exit 2; }; DEVICE_PROFILE="$2"; shift 2 ;;
     --port) (($# >= 2)) || { echo "Missing --port value" >&2; exit 2; }; PORT="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; APK_FILES+=("$@"); break ;;
@@ -66,7 +68,7 @@ SYSTEM_IMAGE="system-images;android-$API_LEVEL;google_apis;x86_64"
 AVD_LIST="$(emulator -list-avds)"
 if ! grep -Fxq "$AVD_NAME" <<< "$AVD_LIST"; then
   [[ -d "$SDK_ROOT/system-images/android-$API_LEVEL/google_apis/x86_64" ]] || { echo "Missing $SYSTEM_IMAGE. Install with: sdkmanager \"$SYSTEM_IMAGE\"" >&2; exit 2; }
-  printf 'no\n' | avdmanager create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device pixel_2
+  printf 'no\n' | avdmanager create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device "$DEVICE_PROFILE"
 else
   AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
   AVD_CONFIG="$AVD_HOME/$AVD_NAME.avd/config.ini"
