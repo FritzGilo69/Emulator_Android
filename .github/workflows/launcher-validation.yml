@@ -1,0 +1,40 @@
+name: Emulator launcher validation
+
+on:
+  push:
+    paths:
+      - "scripts/**"
+      - ".github/workflows/launcher-validation.yml"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - ".github/workflows/launcher-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n scripts/run-emulator.sh
+      - name: Validate help output
+        run: bash scripts/run-emulator.sh --help
+      - name: Reject invalid emulator port
+        shell: bash
+        run: |
+          if bash scripts/run-emulator.sh --port 5555 placeholder.apk; then
+            echo "Launcher unexpectedly accepted an odd emulator port."
+            exit 1
+          fi
+      - name: Reject invalid Android API level
+        shell: bash
+        run: |
+          if bash scripts/run-emulator.sh --api invalid placeholder.apk; then
+            echo "Launcher unexpectedly accepted an invalid API level."
+            exit 1
+          fi
