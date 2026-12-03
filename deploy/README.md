@@ -9,9 +9,12 @@ Browser
   | HTTPS + secure session cookie (same origin)
   v
 Nginx :443  -- auth_request --> OAuth2 Proxy :4180
-  | authenticated REST + WebSocket upgrade
+  | trusted user identity header
   v
-Google Emulator WebRTC Gateway :8080 (127.0.0.1 only)
+Session manager :8090 (127.0.0.1 only; Docker control)
+  | per-user container + dedicated bridge network
+  v
+Emulator + WebRTC gateway :8080 (container-private)
   |
   | private gRPC
   v
@@ -21,9 +24,19 @@ Android Emulator
 1. Build the browser app with `cd web && npm ci && npm run build`.
 2. Serve `web/dist` from the Nginx document root.
 3. Run the Google `android-emulator-container-scripts` gateway on the same host/network namespace as the emulator. Bind it to loopback (or a private container network), not a public interface.
-4. Deploy OAuth2 Proxy with a real identity provider and configure its cookie secret, provider credentials, allowed email/domain/group policy, reverse-proxy mode, and secure cookie settings. Keep its listener on loopback.
-5. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
-6. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
+4. Deploy OAuth2 Proxy with a real identity provider and configure its cookie secret, provider credentials, allowed email/domain/group policy, `--reverse-proxy=true`, `--set-xauthrequest=true`, and secure cookie settings. The session manager relies on the authenticated `X-Auth-Request-Email` response header. Keep its listener on loopback.
+5. Build or obtain a trusted emulator image that starts one Android Emulator and the Google WebRTC gateway in the same container. It must listen on `0.0.0.0:8080` inside the container, keep the emulator gRPC endpoint private to that container, and provide the gateway's normal HTTP and WebSocket paths. The manager only checks that the gateway TCP port opens; validate actual WebRTC negotiation separately.
+6. Run the session manager as a dedicated service with Docker CLI access, bound only to loopback. Example:
+   ```bash
+   export SESSION_OWNER_HMAC_SECRET="$(openssl rand -hex 32)"
+   export SESSION_EMULATOR_IMAGE="your-trusted-emulator-webrtc-image:tag"
+   export SESSION_MAX_ACTIVE=8
+   export SESSION_TTL_MINUTES=60
+   node session-manager/server.mjs
+   ```
+   It defaults to `127.0.0.1:8090`. Pin the image by digest in production. Optional `SESSION_ENABLE_KVM=true` passes `/dev/kvm` into each container when available.
+7. Copy `nginx-emulator.conf.example` into the Nginx configuration, replace the hostname/certificate paths, and validate with `nginx -t` before reload.
+8. Keep emulator gRPC and gateway ports blocked at the host firewall/security group. Only expose HTTPS; configure WebRTC UDP/TURN separately according to the gateway's ICE configuration.
 
 ## Security properties and limits
 
@@ -31,7 +44,9 @@ Android Emulator
 - WebSocket signaling rejects missing or unexpected Origin headers. State-changing REST methods (`POST`, `PUT`, `PATCH`, `DELETE`) also require the exact allowed Origin. The example allows only `https://emulator.example.com`; change this exact value when changing the hostname.
 - No long-lived bearer token is stored in local storage or placed in a WebSocket URL.
 - OAuth2 Proxy is an external dependency. This example does not create user accounts, issue credentials, or configure your identity provider.
-- This is a single-gateway reference, not multi-tenant isolation. Do not let untrusted users share one emulator. A production multi-user service still needs a control plane that allocates one emulator/gateway per authorized user/session, enforces ownership on every REST/WS request, expires sessions, limits concurrent sessions, and tears down resources on logout/timeout.
+- The session manager provisions one Docker container and one dedicated Docker bridge network per authenticated owner, enforces owner checks on REST and WebSocket proxy requests, caps total sessions, and stops expired containers. Only one active session is returned per owner. Containers use resource limits, dropped Linux capabilities, `no-new-privileges`, and loopback-only published gateway ports. This is a useful isolation boundary, not a substitute for dedicated VMs or a hardened multi-tenant orchestration platform.
+- The session manager controls Docker. Access to a conventional rootful Docker socket is effectively host-root access. Run it only on a dedicated emulator host, preferably with rootless Docker or a tightly isolated VM, and never expose its port. Anyone who can bypass Nginx and reach it could spoof the trusted identity header.
+- Per-session bridge networks isolate containers from one another at the Docker network layer, but they are not a complete egress firewall. Apply host firewall policy, pin trusted images, and consider a dedicated VM per tenant for hostile APKs.
 - WebRTC media flows peer-to-peer over ICE after signaling. A reverse proxy for HTTPS/WebSocket does not secure or relay the media path by itself. Configure TURN, firewall rules, and network policy for your deployment.
 - Nginx's `auth_request` validates the session at handshake/request time. Long-lived WebSocket sessions are not automatically terminated when a cookie expires or an account is revoked. For strict revocation, add a session-aware WebSocket gateway that checks expiry/revocation and closes active sockets, or enforce short maximum connection lifetimes and reconnect.
 - The app's optional REST bearer token field is for gateways that explicitly support bearer auth on REST. The upstream WebRTC package does not add that header to WebSocket signaling; the same-origin cookie pattern above secures the handshake.
@@ -47,6 +62,9 @@ Android Emulator
 - [ ] The emulator gRPC port and gateway :8080 are unreachable from outside the private host/network.
 - [ ] A real browser can negotiate WebRTC and stream/control a test emulator.
 - [ ] Session expiry/revocation behavior is tested, including already-open WebSockets.
-- [ ] Multi-user deployment has per-user emulator isolation before enabling external users.
+- [ ] Two different authenticated users receive different session IDs, containers, networks, and gateway ports.
+- [ ] A user cannot proxy to another user's session over HTTP or WebSocket.
+- [ ] Session expiry removes both the container and its dedicated network.
+- [ ] The Docker daemon is rootless or isolated on a dedicated emulator host/VM.
 
 This configuration is a deployment template, not a claim that a gateway is already running or that the browser-to-emulator path has been end-to-end tested.
