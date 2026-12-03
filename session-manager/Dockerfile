@@ -21,7 +21,14 @@ RUN git init /tmp/android-emulator-container-scripts \
     && git -C /tmp/android-emulator-container-scripts checkout --detach FETCH_HEAD \
     && python${PYTHON_VERSION} -m venv /opt/emulator-gateway-venv \
     && /opt/emulator-gateway-venv/bin/pip install --no-cache-dir /tmp/android-emulator-container-scripts/gateway \
-    && rm -rf /tmp/android-emulator-container-scripts
+    && rm -rf /tmp/android-emulator-container-scripts \
+    && /opt/emulator-gateway-venv/bin/videobridge-gateway --help >/dev/null
+
+# Fail the image build early if the selected Google base does not contain the
+# launcher and emulator binaries expected by the combined entrypoint.
+RUN test -x /android/sdk/launch-emulator.sh \
+    && test -x /android/sdk/emulator/emulator \
+    && test -x /android/sdk/platform-tools/adb
 
 COPY session-manager/start-emulator-webrtc.sh /android/sdk/start-emulator-webrtc.sh
 RUN chmod 0755 /android/sdk/start-emulator-webrtc.sh
