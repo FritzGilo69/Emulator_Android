@@ -14,7 +14,7 @@ function boundedInteger(name, fallback, min, max) {
 const PORT = boundedInteger("SESSION_MANAGER_PORT", 8090, 1, 65535);
 const CONTAINER_PORT = boundedInteger("SESSION_CONTAINER_PORT", 8080, 1, 65535);
 const IMAGE = process.env.SESSION_EMULATOR_IMAGE || "";
-const TURN_CONFIG = process.env.SESSION_TURN_CONFIG || "";
+const ICE_SERVERS_JSON = process.env.SESSION_WEBRTC_ICE_SERVERS_JSON || "";
 const SECRET = process.env.SESSION_OWNER_HMAC_SECRET || "";
 const DOCKER = process.env.DOCKER_BIN || "docker";
 const MAX_SESSIONS = boundedInteger("SESSION_MAX_ACTIVE", 8, 1, 100);
@@ -132,7 +132,7 @@ async function createSession(ownerHash) {
     "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
   ];
   if (ENABLE_KVM) args.push("--device", "/dev/kvm:/dev/kvm:rwm");
-  if (TURN_CONFIG) args.push("--env", `TURN=${TURN_CONFIG}`);
+  if (ICE_SERVERS_JSON) args.push("--env", `WEBRTC_ICE_SERVERS_JSON=${ICE_SERVERS_JSON}`);
   args.push(IMAGE);
   await runDocker(["network", "create", "--driver", "bridge", "--label", "emulator-android.managed=true", networkName]);
   let containerId = "";
