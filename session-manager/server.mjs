@@ -149,6 +149,7 @@ async function recoverSessions() {
       const portInfo = info.NetworkSettings.Ports?.[`${CONTAINER_PORT}/tcp`]?.[0];
       if (!sessionId || !ownerHash || !expiresAt || !networkName || !portInfo || sessionIsExpired({ expiresAt })) {
         await runDocker(["stop", id]).catch(() => {});
+        if (networkName) await runDocker(["network", "rm", networkName]).catch(() => {});
         continue;
       }
       sessions.set(sessionId, { id: sessionId, name: info.Name.replace(/^\//, ""), networkName, containerId: id, hostPort: Number(portInfo.HostPort), ownerHash, createdAt: Number(labels["emulator-android.created-at"] || Date.now()), expiresAt, state: "running" });
@@ -221,15 +222,21 @@ server.on("upgrade", (req, socket, head) => {
   socket.on("error", () => upstream.destroy());
 });
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  server.listen(PORT, "127.0.0.1", async () => {
-    if (!SECRET) { console.error("SESSION_OWNER_HMAC_SECRET is required"); process.exitCode = 1; server.close(); return; }
-    try { await recoverSessions(); console.log(`Session manager listening on 127.0.0.1:${PORT}; recovered ${sessions.size} session(s)`); }
-    catch (error) { console.error("Session recovery failed:", error.message); }
-  });
-  const sweeper = setInterval(() => {
-    for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
-  }, 15_000);
-  sweeper.unref();
-  process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
-  process.on("SIGINT", () => { clearInterval(sweeper); server.close(); });
+  if (!SECRET) {
+    console.error("SESSION_OWNER_HMAC_SECRET is required");
+    process.exitCode = 1;
+  } else {
+    recoverSessions().then(() => {
+      server.listen(PORT, "127.0.0.1", () => console.log(`Session manager listening on 127.0.0.1:${PORT}; recovered ${sessions.size} session(s)`));
+    }).catch(error => {
+      console.error("Session recovery failed:", error.message);
+      process.exitCode = 1;
+    });
+    const sweeper = setInterval(() => {
+      for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
+    }, 15_000);
+    sweeper.unref();
+    process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
+    process.on("SIGINT", () => { clearInterval(sweeper); server.close(); });
+  }
 }
