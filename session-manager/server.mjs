@@ -15,6 +15,28 @@ const PORT = boundedInteger("SESSION_MANAGER_PORT", 8090, 1, 65535);
 const CONTAINER_PORT = boundedInteger("SESSION_CONTAINER_PORT", 8080, 1, 65535);
 const IMAGE = process.env.SESSION_EMULATOR_IMAGE || "";
 const ICE_SERVERS_JSON = process.env.SESSION_WEBRTC_ICE_SERVERS_JSON || "";
+if (ICE_SERVERS_JSON) {
+  if (ICE_SERVERS_JSON.length > 16_384) throw new Error("SESSION_WEBRTC_ICE_SERVERS_JSON exceeds 16 KiB");
+  let iceServers;
+  try { iceServers = JSON.parse(ICE_SERVERS_JSON); }
+  catch { throw new Error("SESSION_WEBRTC_ICE_SERVERS_JSON must be valid JSON"); }
+  if (!Array.isArray(iceServers) || iceServers.length < 1 || iceServers.length > 16) {
+    throw new Error("SESSION_WEBRTC_ICE_SERVERS_JSON must be an array containing 1-16 ICE servers");
+  }
+  for (const server of iceServers) {
+    const urls = typeof server?.urls === "string" ? [server.urls] : server?.urls;
+    if (!Array.isArray(urls) || urls.length < 1 || urls.length > 8 ||
+        urls.some(url => typeof url !== "string" || !url.trim())) {
+      throw new Error("Each ICE server must contain 1-8 non-empty URL strings");
+    }
+    if (server.username != null && typeof server.username !== "string") {
+      throw new Error("ICE server username must be a string");
+    }
+    if (server.credential != null && typeof server.credential !== "string") {
+      throw new Error("ICE server credential must be a string");
+    }
+  }
+}
 const SECRET = process.env.SESSION_OWNER_HMAC_SECRET || "";
 const DOCKER = process.env.DOCKER_BIN || "docker";
 const MAX_SESSIONS = boundedInteger("SESSION_MAX_ACTIVE", 8, 1, 100);
