@@ -4,13 +4,20 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { URL, pathToFileURL } from "node:url";
 
-const PORT = Number(process.env.SESSION_MANAGER_PORT || 8090);
-const CONTAINER_PORT = Number(process.env.SESSION_CONTAINER_PORT || 8080);
+function boundedInteger(name, fallback, min, max) {
+  const raw = process.env[name] || String(fallback);
+  if (!/^\\d+$/.test(raw)) throw new Error(`${name} must be an integer from ${min} to ${max}`);
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(`${name} must be an integer from ${min} to ${max}`);
+  return value;
+}
+const PORT = boundedInteger("SESSION_MANAGER_PORT", 8090, 1, 65535);
+const CONTAINER_PORT = boundedInteger("SESSION_CONTAINER_PORT", 8080, 1, 65535);
 const IMAGE = process.env.SESSION_EMULATOR_IMAGE || "";
 const SECRET = process.env.SESSION_OWNER_HMAC_SECRET || "";
 const DOCKER = process.env.DOCKER_BIN || "docker";
-const MAX_SESSIONS = Number(process.env.SESSION_MAX_ACTIVE || 8);
-const TTL_MS = Number(process.env.SESSION_TTL_MINUTES || 60) * 60_000;
+const MAX_SESSIONS = boundedInteger("SESSION_MAX_ACTIVE", 8, 1, 100);
+const TTL_MS = boundedInteger("SESSION_TTL_MINUTES", 60, 1, 1440) * 60_000;
 const MEMORY = process.env.SESSION_MEMORY_LIMIT || "4g";
 const CPU = process.env.SESSION_CPU_LIMIT || "4";
 const PIDS = String(process.env.SESSION_PIDS_LIMIT || "4096");
@@ -234,6 +241,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     const sweeper = setInterval(() => {
       for (const session of sessions.values()) if (sessionIsExpired(session)) stopSession(session).catch(() => {});
+    for (const [key, record] of requestCounts) if (Date.now() - record.start > 120_000) requestCounts.delete(key);
     }, 15_000);
     sweeper.unref();
     process.on("SIGTERM", () => { clearInterval(sweeper); server.close(); });
