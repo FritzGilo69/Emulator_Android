@@ -14,6 +14,44 @@ export default function App() {
   const [volume, setVolume] = useState(0.7);
   const [gps, setGps] = useState(initialGps);
   const [gpsEnabled, setGpsEnabled] = useState(false);
+  const [session, setSession] = useState(null);
+  const [sessionBusy, setSessionBusy] = useState(false);
+
+  async function startIsolatedSession() {
+    setSessionBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/control/sessions", { method: "POST", credentials: "same-origin" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Session request failed (" + response.status + ")");
+      setSession(data);
+      setGateway(window.location.origin + data.gatewayPath);
+      setState("disconnected");
+      setConnected(false);
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setSessionBusy(false);
+    }
+  }
+
+  async function stopIsolatedSession() {
+    if (!session?.id) return;
+    setSessionBusy(true);
+    try {
+      const response = await fetch("/control/sessions/" + session.id, { method: "DELETE", credentials: "same-origin" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Stop request failed (" + response.status + ")");
+      setConnected(false);
+      setState("disconnected");
+      setSession(null);
+      setGateway(window.location.origin);
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setSessionBusy(false);
+    }
+  }
 
   const auth = useMemo(() => token.trim() ? ({
     authHeader: () => ({ Authorization: `Bearer ${token.trim()}` }),
@@ -141,6 +179,18 @@ export default function App() {
         <aside className="side-column">
           <form className="panel connect-panel" onSubmit={connect}>
             <div className="panel-heading"><div><strong>Gateway connection</strong><span>Secure signaling endpoint</span></div></div>
+            <div className="session-manager">
+              {session ? (
+                <>
+                  <p className="security-note">Isolated session <strong>{session.id.slice(0, 8)}</strong> · expires {new Date(session.expiresAt).toLocaleTimeString()}</p>
+                  <button className="secondary-button" type="button" onClick={stopIsolatedSession} disabled={sessionBusy || connected}>Stop isolated emulator</button>
+                </>
+              ) : (
+                <button className="secondary-button" type="button" onClick={startIsolatedSession} disabled={sessionBusy}>
+                  {sessionBusy ? "Starting isolated emulator…" : "Create isolated emulator session"}
+                </button>
+              )}
+            </div>
             <label>Gateway URL<input value={gateway} onChange={(e) => setGateway(e.target.value)} placeholder="https://your-gateway.example.com" required /></label>
             <label>REST API token <span className="optional">used for REST status and GPS requests</span><input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Bearer token" autoComplete="off" /></label>
             <p className="security-note">Token stays in page memory and is not saved. The upstream client does not attach this bearer token to WebSocket signaling; the gateway must separately secure WebSocket sessions (for example with a same-origin HttpOnly session cookie). Use HTTPS outside localhost.</p>
