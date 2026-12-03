@@ -106,6 +106,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-emulator-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   emulator-regression:
     runs-on: ubuntu-latest
@@ -230,7 +234,11 @@ jobs:
             if [ "$RUN_INSTRUMENTATION" = "true" ]; then
               cd source
               chmod +x ./gradlew 2>/dev/null || true
-              ./gradlew --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+              if [ -x ./gradlew ]; then
+                ./gradlew --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+              else
+                gradle --no-daemon ":$MODULE:connected${VARIANT^}AndroidTest"
+              fi
               cd ..
             fi
 
