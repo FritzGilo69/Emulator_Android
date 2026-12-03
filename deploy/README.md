@@ -28,7 +28,7 @@ Android Emulator
 ## Security properties and limits
 
 - The UI and gateway share one HTTPS origin. Browsers automatically attach the OAuth2 Proxy session cookie to same-origin WebSocket handshakes; the gateway REST and signaling routes both pass through Nginx `auth_request`.
-- WebSocket signaling rejects missing or unexpected Origin headers. The example allows only `https://emulator.example.com`; change this exact value when changing the hostname.
+- WebSocket signaling rejects missing or unexpected Origin headers. State-changing REST methods (`POST`, `PUT`, `PATCH`, `DELETE`) also require the exact allowed Origin. The example allows only `https://emulator.example.com`; change this exact value when changing the hostname.
 - No long-lived bearer token is stored in local storage or placed in a WebSocket URL.
 - OAuth2 Proxy is an external dependency. This example does not create user accounts, issue credentials, or configure your identity provider.
 - This is a single-gateway reference, not multi-tenant isolation. Do not let untrusted users share one emulator. A production multi-user service still needs a control plane that allocates one emulator/gateway per authorized user/session, enforces ownership on every REST/WS request, expires sessions, limits concurrent sessions, and tears down resources on logout/timeout.
