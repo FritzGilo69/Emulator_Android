@@ -210,7 +210,7 @@ jobs:
             sleep 5
             adb shell pidof "$APP_ID" >/dev/null
             adb shell dumpsys activity activities > emulator-evidence/launch-activity.txt
-            grep -Fq "$APP_ID/" emulator-evidence/launch-activity.txt
+            grep -E "mResumedActivity|topResumedActivity" emulator-evidence/launch-activity.txt | grep -Fq "$APP_ID/"
             adb shell dumpsys window windows > emulator-evidence/launch-window.txt
             capture_ui_state launch
             if [ "$CAPTURE_UI" = "true" ]; then
@@ -235,7 +235,7 @@ jobs:
               sleep 2
               adb shell pidof "$APP_ID" >/dev/null
               adb shell dumpsys activity activities > emulator-evidence/share-activity.txt
-              grep -Fq "$APP_ID/" emulator-evidence/share-activity.txt
+              grep -E "mResumedActivity|topResumedActivity" emulator-evidence/share-activity.txt | grep -Fq "$APP_ID/"
               capture_ui_state share
             fi
 
@@ -249,7 +249,7 @@ jobs:
               sleep 2
               adb shell pidof "$APP_ID" >/dev/null
               adb shell dumpsys activity activities > emulator-evidence/view-activity.txt
-              grep -Fq "$APP_ID/" emulator-evidence/view-activity.txt
+              grep -E "mResumedActivity|topResumedActivity" emulator-evidence/view-activity.txt | grep -Fq "$APP_ID/"
               capture_ui_state view
             fi
 
