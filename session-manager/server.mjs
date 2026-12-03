@@ -175,6 +175,15 @@ async function recoverSessions() {
       sessions.set(sessionId, { id: sessionId, name: info.Name.replace(/^\//, ""), networkName, containerId: id, hostPort: Number(portInfo.HostPort), ownerHash, createdAt: Number(labels["emulator-android.created-at"] || Date.now()), expiresAt, state: "running" });
     } catch { /* Ignore containers that disappear during recovery. */ }
   }
+  const networks = await runDocker(["network", "ls", "--quiet", "--filter", "label=emulator-android.managed=true"]).catch(() => "");
+  for (const networkId of networks.split(/\\s+/).filter(Boolean)) {
+    try {
+      const network = JSON.parse(await runDocker(["network", "inspect", networkId]))[0];
+      if (![...sessions.values()].some(session => session.networkName === network.Name)) {
+        await runDocker(["network", "rm", networkId]).catch(() => {});
+      }
+    } catch { /* Ignore networks removed during recovery. */ }
+  }
 }
 function proxyRequest(req, res, session, path) {
   const proxy = http.request({ hostname: "127.0.0.1", port: session.hostPort, method: req.method, path, headers: { ...Object.fromEntries(Object.entries(req.headers).filter(([key]) => key.toLowerCase() !== "x-authenticated-user")), host: `127.0.0.1:${session.hostPort}` } }, upstream => {
