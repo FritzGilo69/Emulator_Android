@@ -102,7 +102,10 @@ async function createSession(ownerHash) {
     "--label", "emulator-android.managed=true",
     "--label", `emulator-android.session-id=${id}`,
     "--label", `emulator-android.owner-hash=${ownerHash}`,
-    "--label", `emulator-android.expires-at=${expiresAt}`,\n    "--label", `emulator-android.created-at=${createdAt}`,
+    "--label", `emulator-android.expires-at=${expiresAt}`,
+    "--label", `emulator-android.created-at=${createdAt}`,
+    "--label", `emulator-android.network=${networkName}`,
+    "--network", networkName,
     "--publish", `127.0.0.1::${CONTAINER_PORT}`,
     "--memory", MEMORY, "--cpus", CPU, "--pids-limit", PIDS,
     "--security-opt", "no-new-privileges", "--cap-drop", "ALL"
@@ -148,7 +151,7 @@ async function recoverSessions() {
         await runDocker(["stop", id]).catch(() => {});
         continue;
       }
-      sessions.set(sessionId, { id: sessionId, name: info.Name.replace(/^\//, ""), containerId: id, hostPort: Number(portInfo.HostPort), ownerHash, createdAt: Number(labels["emulator-android.created-at"] || Date.now()), expiresAt, state: "running" });
+      sessions.set(sessionId, { id: sessionId, name: info.Name.replace(/^\//, ""), networkName, containerId: id, hostPort: Number(portInfo.HostPort), ownerHash, createdAt: Number(labels["emulator-android.created-at"] || Date.now()), expiresAt, state: "running" });
     } catch { /* Ignore containers that disappear during recovery. */ }
   }
 }
