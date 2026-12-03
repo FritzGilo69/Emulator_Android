@@ -192,7 +192,8 @@ jobs:
             capture_ui_state() {
               local label="$1"
               if [ "$CAPTURE_UI" = "true" ]; then
-                adb exec-out screencap -p > "emulator-evidence/$label.png" || true
+                adb exec-out screencap -p > "emulator-evidence/$label.png"
+                test -s "emulator-evidence/$label.png"
                 adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
                 adb pull /sdcard/window.xml "emulator-evidence/$label.xml" >/dev/null 2>&1 || true
               fi
@@ -209,6 +210,7 @@ jobs:
             sleep 5
             adb shell pidof "$APP_ID" >/dev/null
             adb shell dumpsys activity activities > emulator-evidence/launch-activity.txt
+            grep -Fq "$APP_ID/" emulator-evidence/launch-activity.txt
             adb shell dumpsys window windows > emulator-evidence/launch-window.txt
             capture_ui_state launch
             if [ "$CAPTURE_UI" = "true" ]; then
@@ -233,6 +235,7 @@ jobs:
               sleep 2
               adb shell pidof "$APP_ID" >/dev/null
               adb shell dumpsys activity activities > emulator-evidence/share-activity.txt
+              grep -Fq "$APP_ID/" emulator-evidence/share-activity.txt
               capture_ui_state share
             fi
 
@@ -246,6 +249,7 @@ jobs:
               sleep 2
               adb shell pidof "$APP_ID" >/dev/null
               adb shell dumpsys activity activities > emulator-evidence/view-activity.txt
+              grep -Fq "$APP_ID/" emulator-evidence/view-activity.txt
               capture_ui_state view
             fi
 
