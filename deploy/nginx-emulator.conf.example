@@ -10,6 +10,12 @@ map $http_origin $allowed_ws_origin {
     "https://emulator.example.com" $http_origin;
 }
 
+# Require the exact same-origin Origin on state-changing REST requests.
+map "$request_method:$allowed_ws_origin" $reject_api_origin {
+    default 0;
+    ~^(POST|PUT|PATCH|DELETE):$ 1;
+}
+
 upstream emulator_gateway {
     server 127.0.0.1:8080;
     keepalive 16;
@@ -76,6 +82,7 @@ server {
 
     # All REST control endpoints require the same authenticated browser session.
     location /api/ {
+        if ($reject_api_origin) { return 403; }
         auth_request /_oauth2_auth;
         proxy_pass http://emulator_gateway;
         proxy_http_version 1.1;
