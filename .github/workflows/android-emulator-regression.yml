@@ -58,6 +58,11 @@ on:
         required: true
         type: boolean
         default: false
+      runtime_permissions:
+        description: "Optional comma-separated Android runtime permissions to grant before launch"
+        required: false
+        type: string
+        default: ""
   workflow_call:
     inputs:
       source_repository:
@@ -102,6 +107,10 @@ on:
         required: false
         type: boolean
         default: false
+      runtime_permissions:
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -189,6 +198,7 @@ jobs:
           TEST_VIEW: ${{ inputs.test_view_intent }}
           CAPTURE_UI: ${{ inputs.capture_ui }}
           RUN_INSTRUMENTATION: ${{ inputs.run_instrumentation_tests }}
+          RUNTIME_PERMISSIONS: ${{ inputs.runtime_permissions }}
           MODULE: ${{ inputs.gradle_module }}
           VARIANT: ${{ inputs.build_variant }}
         with:
@@ -219,6 +229,14 @@ jobs:
             }
             trap collect_failure_evidence EXIT
             adb install -r "$APK_PATH"
+            adb shell pm grant "$APP_ID" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+            if [ -n "$RUNTIME_PERMISSIONS" ]; then
+              IFS=',' read -ra PERMISSIONS <<< "$RUNTIME_PERMISSIONS"
+              for PERMISSION in "${PERMISSIONS[@]}"; do
+                PERMISSION="$(printf "%s" "$PERMISSION" | xargs)"
+                [ -z "$PERMISSION" ] || adb shell pm grant "$APP_ID" "$PERMISSION" >/dev/null 2>&1 || true
+              done
+            fi
             adb shell monkey -p "$APP_ID" 1
             sleep 5
             adb shell pidof "$APP_ID" >/dev/null
