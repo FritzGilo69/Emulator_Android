@@ -72,6 +72,11 @@ server {
     # Session manager API and per-session HTTP/WebSocket gateway proxy.
     # OAuth2 Proxy must be configured with --set-xauthrequest=true.
     location ^~ /control/ {
+        # APK upload endpoint accepts up to 256 MiB and may spend 3 minutes installing.
+        client_max_body_size 256m;
+        proxy_request_buffering off;
+        proxy_read_timeout 240s;
+        proxy_send_timeout 240s;
         if ($reject_api_origin) { return 403; }
         auth_request /_oauth2_auth;
         auth_request_set $auth_user $upstream_http_x_auth_request_email;
