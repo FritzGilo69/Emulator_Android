@@ -1,22 +1,39 @@
 # Android APK Emulator Regression
 
-This repository is the central Android APK test runner. It can build and simulate Android apps from other GitHub repositories, rather than being tied to one downloader app.
+A central, reusable Android APK build and emulator test runner. It accepts app projects from other GitHub repositories and retains screenshots, UI hierarchy, recordings, APKs, and logs as run artifacts.
 
 ## Test any Android app
 
 Open **Actions → Android APK Emulator Regression → Run workflow** and provide:
+
 - `source_repository`: GitHub owner/repo
 - `source_ref`: branch, tag, or commit SHA
 - `gradle_module`: application module (usually `app`)
 - `build_variant`: usually `debug`
-- `application_id`: the app's Gradle `applicationId`
-- Optional share/view intent checks, enabled only if the app supports those intents
+- `application_id`: exact APK package/application ID
+- `test_share_intent` / `test_view_intent`: enable only when supported by the app
+- `capture_ui`: capture screenshots, UI hierarchy XML, and a short screen recording (default on)
+- `emulator_api_level`: Android emulator API level (default 35)
+- `emulator_profile`: emulator hardware profile (default `pixel_2`)
+- `run_instrumentation_tests`: optionally run `connected<Variant>AndroidTest` on the booted emulator (default off)
 
-The runner checks out that exact source revision, runs the matching JVM unit-test and APK assembly Gradle tasks, installs the APK on an Android 15 (API 35) Pixel 2 emulator, cold-launches it, verifies the process remains alive, optionally exercises share/view intents, and uploads the APK and logs.
+## What the runner verifies
+
+1. Checks out the exact app source revision.
+2. Runs the selected variant's JVM unit tests and APK assembly.
+3. Locates the APK, reads its actual package ID from the APK manifest, compares it with the supplied ID, and verifies APK signing.
+4. Installs the APK on a configurable Android emulator and launches it.
+5. Verifies that the app process is alive and its activity is the currently resumed foreground activity.
+6. Optionally sends explicit `ACTION_SEND` and `ACTION_VIEW` intents and checks Android's activity launch result and foreground app.
+7. Optionally runs app-authored instrumentation tests on the live emulator.
+8. Captures PNG screenshots and UI hierarchy XML at launch, after intent tests, and at the end; records a short MP4 session.
+9. Collects logcat and attempts to capture failure-state evidence even when the emulator script exits with an error.
+
+Artifacts are uploaded even when a test fails. Look in the workflow run's **Artifacts** section for the APK and `emulator-evidence` bundle.
 
 ## Automatically call this from each Android app repository
 
-Add a caller workflow to an app repository so its commits can trigger the central emulator:
+Add a caller workflow to an app repository so commits trigger the central emulator:
 
 ```yaml
 name: Central Android emulator test
@@ -36,16 +53,22 @@ jobs:
       application_id: com.example.yourapp
       test_share_intent: false
       test_view_intent: false
+      capture_ui: true
+      emulator_api_level: 35
+      emulator_profile: pixel_2
+      run_instrumentation_tests: false
 ```
 
-Change the module, variant, package ID, and optional intent checks to match each app. Private source repositories need a checkout token with read access; the default workflow is configured for public repositories.
+Change the module, variant, package ID, emulator configuration, and intent checks to match each app. Enable instrumentation only when the project has a working connected Android test setup. Private source repositories need a checkout token with read access; the default workflow is configured for public repositories.
 
 ## Default app
 
-Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d4dac145803dd21ab2b85295cdda361b4b18573`. This is only a default example; any compatible Android Gradle repository can be selected.
+Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d4dac145803dd21ab2b85295cdda361b4b18573`. This is only a starting example; any compatible Android Gradle repository can be selected.
 
-## What the baseline does not prove
+## Known limitations
 
-This is a reusable smoke-test baseline, not a claim that every app feature is fully tested. It covers build/unit-test tasks, installation, cold launch, process survival, and optional intent routing. App-specific UI, permissions, networking, authentication, purchases, media extraction, notifications, background execution, persistence, and device compatibility require dedicated tests and controlled test data. Projects needing a different Java/Gradle/SDK setup may need workflow adjustments.
+This is a hosted, headless emulator runner with downloadable visual evidence, **not a live interactive remote desktop**. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
 
-Each run uploads the APK and emulator evidence, including logs when a test fails.
+The baseline does not automatically understand every app's business logic. Permissions, network/API flows, authentication, purchases, media playback/downloads, notifications, background execution, persistence, accessibility, and device-specific behavior need app-specific instrumentation/UI tests and controlled test data. The default build environment uses Java 17 and Gradle 8.9; projects with different toolchain requirements may need corresponding workflow changes.
+
+Each run uploads the built APK and emulator evidence, including available logs and failure screenshots.
