@@ -15,9 +15,11 @@ ADD https://github.com/astral-sh/python-build-standalone/releases/download/${PYT
 RUN mkdir -p /opt/python \
     && tar -xzf /tmp/python-standalone.tar.gz -C /opt/python --strip-components=1 \
     && rm /tmp/python-standalone.tar.gz \
-    && test -x /opt/python/install/bin/python3.12 \
-    && /opt/python/install/bin/python3.12 --version \
-    && /opt/python/install/bin/python3.12 -m venv /opt/emulator-gateway-venv
+    && PYTHON_BIN="$(find /opt/python -type f -name python3.12 -print -quit)" \
+    && test -n "$PYTHON_BIN" \
+    && chmod 0755 "$PYTHON_BIN" \
+    && "$PYTHON_BIN" --version \
+    && "$PYTHON_BIN" -m venv /opt/emulator-gateway-venv
 
 # Fetch the upstream source archive at an immutable commit; no git/apt packages
 # are needed in the legacy emulator image.
