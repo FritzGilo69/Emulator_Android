@@ -69,9 +69,31 @@ Change the module, variant, package ID, emulator configuration, and intent check
 
 Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d4dac145803dd21ab2b85295cdda361b4b18573`. This is only a starting example; any compatible Android Gradle repository can be selected.
 
+## Run an APK in a visible emulator window
+
+For hands-on testing on a workstation with the Android SDK installed, use the local launcher:
+
+```bash
+# Ensure ANDROID_HOME (or ANDROID_SDK_ROOT) is set and SDK tools are on PATH.
+# Install the Google APIs image and Build-Tools if they are not already installed:
+sdkmanager "platform-tools" "emulator" "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
+
+bash scripts/run-emulator.sh --api 35 app/build/outputs/apk/debug/app-debug.apk
+```
+
+The launcher creates the AVD if needed, opens the normal visible Android Emulator window (it does not use `-no-window`), waits for Android boot, validates package IDs, installs either one APK or a same-package split APK set, launches the app, and leaves the emulator running for manual interaction. You can use the emulator's normal mouse/touch, keyboard, navigation, and extended device controls. Use `--avd NAME` to select an existing AVD and `--port 5556` to run another instance alongside an emulator on port 5554. Set `EMULATOR_BOOT_TIMEOUT` to change the default 300-second boot timeout.
+
+This local visible mode requires a desktop session and a host capable of running the Android Emulator. It is separate from the GitHub-hosted headless regression workflow; hosted Actions runners do not expose a desktop window to the Actions page.
+
+## Browser-based remote screen (next architecture milestone)
+
+For a live browser screen with remote touch, keyboard, and audio, the recommended direction is Google's Android Emulator WebRTC gateway and its browser client. The browser client streams media over WebRTC and forwards input events through a gateway to the emulator's native gRPC interface. See [Google's WebRTC container architecture](https://github.com/google/android-emulator-container-scripts) and [browser client](https://github.com/google/android-emulator-webrtc).
+
+This remote mode is not implemented by the local launcher. Before exposing it beyond localhost, the gateway must enforce authenticated sessions, per-session emulator isolation, TLS, origin checks, short-lived credentials, rate limits, and network isolation; the emulator's native gRPC endpoint must never be exposed directly to an untrusted network.
+
 ## Known limitations
 
-This is a hosted, headless emulator runner with downloadable visual evidence, **not a live interactive remote desktop**. GitHub-hosted Linux runners may not expose KVM; the workflow explicitly enables Android Emulator TCG software CPU emulation in that environment and allows a longer boot window. TCG is slower than hardware acceleration, so device boot and UI tests can take substantially longer. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
+The GitHub Actions regression workflow remains a hosted, headless runner with downloadable visual evidence, **not a live interactive remote desktop**. The new local launcher provides a visible, interactive emulator window on a workstation, but it does not yet provide browser-based remote streaming. GitHub-hosted Linux runners may not expose KVM; the workflow explicitly enables Android Emulator TCG software CPU emulation in that environment and allows a longer boot window. TCG is slower than hardware acceleration, so device boot and UI tests can take substantially longer. You cannot currently click or type into the emulator in real time from the GitHub Actions page. Screenshots and recordings show what the app rendered during the run.
 
 The runner grants notification permission when the app declares it and can grant additional explicitly supplied runtime permissions. The baseline does not automatically understand every app's business logic. Permissions, network/API flows, authentication, purchases, media playback/downloads, notifications, background execution, persistence, accessibility, and device-specific behavior need app-specific instrumentation/UI tests and controlled test data. The default build environment uses Java 17 and Gradle 8.9; projects with different toolchain requirements may need corresponding workflow changes.
 
