@@ -1,0 +1,51 @@
+name: Build Android emulator WebRTC image
+
+on:
+  workflow_dispatch:
+    inputs:
+      emulator_base_image:
+        description: Google emulator base image (use an API level appropriate for your APKs)
+        required: true
+        default: us-docker.pkg.dev/android-emulator-268719/images/30-google-x64:30.1.2
+        type: string
+      image_tag:
+        description: Published GHCR image tag
+        required: true
+        default: api30
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate image tag
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          [[ "$IMAGE_TAG" =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || {
+            echo "Invalid image tag. Use lowercase letters, digits, dot, underscore, or hyphen."
+            exit 1
+          }
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish emulator + WebRTC gateway
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: session-manager/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/emulator-android-webrtc:${{ inputs.image_tag }}
+          build-args: |
+            EMULATOR_BASE_IMAGE=${{ inputs.emulator_base_image }}
