@@ -135,7 +135,7 @@ concurrency:
 jobs:
   emulator-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout emulator harness
         uses: actions/checkout@v4
@@ -222,6 +222,7 @@ jobs:
       - name: Boot emulator and run APK smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          ANDROID_I_WANT_MY_TCG: "yes"
           APK_PATHS: ${{ steps.apk.outputs.paths }}
           APP_ID: ${{ steps.apk.outputs.app_id }}
           TEST_SHARE: ${{ inputs.test_share_intent }}
@@ -238,6 +239,7 @@ jobs:
           arch: x86_64
           profile: ${{ inputs.emulator_profile }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-boot-timeout: 900
           disable-animations: true
           script: |
             set -euo pipefail
