@@ -394,7 +394,7 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
-  const visualMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/(screenshot|ui-hierarchy)$/i);
+  const visualMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})\/(screenshot|ui-hierarchy)$/i);
   if (visualMatch && req.method === "GET") {
     return lockFor(ownerHash, async () => {
       const session = sessions.get(visualMatch[1]);
