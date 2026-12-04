@@ -69,6 +69,12 @@ Change the module, variant, package ID, emulator configuration, and intent check
 
 Manual dispatch defaults to `FritzGilo69/android_video_downloader` at commit `4d4dac145803dd21ab2b85295cdda361b4b18573`. This is only a starting example; any compatible Android Gradle repository can be selected.
 
+## Emulator self-test CI
+
+The combined container validation workflow also runs a repository-owned Android smoke APK, not just a Docker health check. It is triggered by emulator/container or smoke-app changes, pull requests, manual dispatch, and a weekly schedule. It builds a minimal APK, boots the restricted Android + WebRTC container with KVM, installs the APK through ADB inside that container, launches its activity, verifies the process and foreground activity, captures a screenshot and UI hierarchy, and uploads container logs and runtime evidence even on failure. The smoke APK source is under `tests/android-smoke/`.
+
+This validates the real container's Android boot and basic APK install/launch/UI path. It does not yet claim browser WebRTC media, remote input, audio, GPS, TURN traversal, or production session-manager upload-route coverage; those remain separate integration tests.
+
 ## Run an APK in a visible emulator window
 
 For hands-on testing on a workstation with the Android SDK installed, use the local launcher:
@@ -95,7 +101,7 @@ Do not expose Google's sample gateway directly: its sample implementation is not
 
 ## Secure browser gateway deployment
 
-A same-origin Nginx + OAuth2 Proxy configuration and a per-user Docker session manager are provided in [`deploy/`](deploy/README.md) and [`session-manager/`](session-manager/). The manager creates a separate emulator container and bridge network for each authenticated owner, routes that owner's HTTP/WebSocket traffic to its gateway, enforces ownership, and expires sessions. An included Dockerfile builds a combined Android Emulator + Google WebRTC gateway image; its default base is API 30, and newer API bases can be built with Google's `emu-docker` tooling. Docker access is highly privileged; deploy on a dedicated emulator host with rootless Docker or VM isolation. The automated runtime smoke test verifies Android boot and the gateway readiness endpoint under restricted Docker settings. The browser APK upload/install endpoint is implemented, but APK installation and launch have not yet been exercised in a deployed session.
+A same-origin Nginx + OAuth2 Proxy configuration and a per-user Docker session manager are provided in [`deploy/`](deploy/README.md) and [`session-manager/`](session-manager/). The manager creates a separate emulator container and bridge network for each authenticated owner, routes that owner's HTTP/WebSocket traffic to its gateway, enforces ownership, and expires sessions. An included Dockerfile builds a combined Android Emulator + Google WebRTC gateway image; its default base is API 30, and newer API bases can be built with Google's `emu-docker` tooling. Docker access is highly privileged; deploy on a dedicated emulator host with rootless Docker or VM isolation. The automated runtime smoke test verifies Android boot, gateway readiness, and installation/launch/UI capture of a repository smoke APK under restricted Docker settings. The browser APK upload/install endpoint is implemented, but APK installation and launch have not yet been exercised in a deployed session.
 
 ## Known limitations
 
