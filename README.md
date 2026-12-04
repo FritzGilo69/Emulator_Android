@@ -91,6 +91,22 @@ The launcher creates the AVD if needed, verifies that an existing AVD matches th
 
 This local visible mode requires a desktop session and a host capable of running the Android Emulator. It is separate from the GitHub-hosted headless regression workflow; hosted Actions runners do not expose a desktop window to the Actions page.
 
+## Authenticated visual-evidence API
+
+For a running owner session, the session manager exposes two read-only control
+routes (both require the same `x-authenticated-user` identity as session
+creation):
+
+- `GET /control/sessions/{sessionId}/screenshot` returns a PNG screenshot
+  (maximum 6 MiB).
+- `GET /control/sessions/{sessionId}/ui-hierarchy` returns the Android
+  UIAutomator hierarchy XML (maximum 1 MiB).
+
+The manager runs ADB inside the owned emulator container, validates the PNG
+signature and XML hierarchy, and returns `Cache-Control: no-store`. A caller
+must never accept a session ID from a different owner. These routes are used
+by TagAI's screenshot-driven visual QA action.
+
 ## Browser-based remote screen
 
 The browser client integrates Google's Android Emulator WebRTC client for live screen streaming and remote touch, mouse, keyboard, hardware-button, audio, and mock-GPS controls. The combined container image starts the Android Emulator and WebRTC gateway together. The local launcher remains available for a normal visible desktop emulator window. See [Google's WebRTC container architecture](https://github.com/google/android-emulator-container-scripts) and [browser client](https://github.com/google/android-emulator-webrtc).
