@@ -31,6 +31,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Java for smoke APK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build repository-owned Android smoke APK
+        working-directory: tests/android-smoke
+        run: gradle --no-daemon :app:assembleDebug
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Build combined emulator and WebRTC gateway image
@@ -85,3 +97,41 @@ jobs:
           done
           echo "Timed out waiting for Android Emulator to report booted=true."
           exit 1
+
+      - name: Install, launch, and inspect repository smoke APK inside the restricted container
+        if: success()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          CONTAINER="emulator-webrtc-runtime-smoke"
+          APK="tests/android-smoke/app/build/outputs/apk/debug/app-debug.apk"
+          mkdir -p emulator-runtime-evidence
+          test -s "$APK"
+          docker cp "$APK" "$CONTAINER:/tmp/emulator-smoke.apk"
+          ADB="/android/sdk/platform-tools/adb"
+          docker exec "$CONTAINER" "$ADB" wait-for-device
+          docker exec "$CONTAINER" "$ADB" install -r /tmp/emulator-smoke.apk | tee emulator-runtime-evidence/install.txt
+          docker exec "$CONTAINER" "$ADB" shell monkey -p com.example.emulatorsmoke 1 | tee emulator-runtime-evidence/launch.txt
+          sleep 5
+          docker exec "$CONTAINER" "$ADB" shell pidof com.example.emulatorsmoke
+          docker exec "$CONTAINER" "$ADB" shell dumpsys activity activities > emulator-runtime-evidence/activities.txt
+          grep -Fq 'com.example.emulatorsmoke/.MainActivity' emulator-runtime-evidence/activities.txt
+          docker exec "$CONTAINER" "$ADB" exec-out screencap -p > emulator-runtime-evidence/smoke-screen.png
+          test -s emulator-runtime-evidence/smoke-screen.png
+          docker exec "$CONTAINER" "$ADB" shell uiautomator dump /sdcard/window.xml >/dev/null
+          docker exec "$CONTAINER" "$ADB" pull /sdcard/window.xml emulator-runtime-evidence/window.xml >/dev/null
+          grep -Fq 'EMULATOR_ANDROID_SMOKE_OK' emulator-runtime-evidence/window.xml
+          docker exec "$CONTAINER" "$ADB" logcat -d -t 8000 > emulator-runtime-evidence/logcat.txt
+          docker exec "$CONTAINER" "$ADB" shell am force-stop com.example.emulatorsmoke
+          docker exec "$CONTAINER" rm -f /tmp/emulator-smoke.apk
+          echo "PASS: APK installed, launched, foreground activity verified, UI text captured inside the restricted container."
+
+      - name: Upload runtime regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-runtime-evidence-\${{ github.run_id }}
+          path: |
+            emulator-runtime-evidence/**
+            /tmp/emulator-status.json
+          if-no-files-found: warn
