@@ -6,6 +6,7 @@ on:
       - "session-manager/Dockerfile"
       - "session-manager/start-emulator-webrtc.sh"
       - "session-manager/patches/**"
+      - "tests/android-smoke/**"
       - ".github/workflows/container-image-validation.yml"
   pull_request:
     paths:
@@ -31,6 +32,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install smoke APK compile SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Set up Java for smoke APK
         uses: actions/setup-java@v4
         with:
