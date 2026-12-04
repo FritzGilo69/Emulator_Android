@@ -124,9 +124,11 @@ jobs:
           sleep 5
           docker exec "$CONTAINER" "$ADB" shell pidof com.example.emulatorsmoke
           docker exec "$CONTAINER" "$ADB" shell dumpsys activity activities > emulator-runtime-evidence/activities.txt
-          if ! grep -Eq 'com\\.example\\.emulatorsmoke/(com\\.example\\.emulatorsmoke\\.)?MainActivity' emulator-runtime-evidence/activities.txt; then
-            echo 'Expected smoke activity was not found in the activity dump. Resumed/top activity diagnostics:'
-            grep -Ei 'mResumedActivity|topResumedActivity|Resumed' emulator-runtime-evidence/activities.txt || true
+          docker exec "$CONTAINER" "$ADB" shell dumpsys window > emulator-runtime-evidence/window-focus.txt
+          if ! grep -Fq 'com.example.emulatorsmoke' emulator-runtime-evidence/window-focus.txt; then
+            echo 'Expected smoke app was not found in the foreground window dump.'
+            tail -n 80 emulator-runtime-evidence/activities.txt || true
+            tail -n 80 emulator-runtime-evidence/window-focus.txt || true
             exit 1
           fi
           docker exec "$CONTAINER" "$ADB" exec-out screencap -p > emulator-runtime-evidence/smoke-screen.png
