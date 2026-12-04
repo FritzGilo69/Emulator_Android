@@ -91,6 +91,28 @@ function runDocker(args, timeout = 120_000) {
     });
   });
 }
+function runDockerBuffer(args, timeout = 30_000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(DOCKER, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const stdout = [], stderr = [];
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) { done = true; child.kill("SIGKILL"); reject(new Error("Docker command timed out")); }
+    }, timeout);
+    child.stdout.on("data", chunk => stdout.push(Buffer.from(chunk)));
+    child.stderr.on("data", chunk => stderr.push(Buffer.from(chunk)));
+    child.on("error", error => {
+      if (!done) { done = true; clearTimeout(timer); reject(error); }
+    });
+    child.on("close", code => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (code === 0) resolve(Buffer.concat(stdout));
+      else reject(new Error(Buffer.concat(stderr).toString("utf8").trim() || `Docker exited with code ${code}`));
+    });
+  });
+}
 function lockFor(key, fn) {
   const prior = locks.get(key) || Promise.resolve();
   const next = prior.catch(() => {}).then(fn);
@@ -371,6 +393,34 @@ const server = http.createServer(async (req, res) => {
       }).catch(error => send(res, 500, { error: error.message }));
     });
     return;
+  }
+  const visualMatch = url.pathname.match(/^\\/control\\/sessions\\/([0-9a-f-]{36})\\/(screenshot|ui-hierarchy)$/i);
+  if (visualMatch && req.method === "GET") {
+    return lockFor(ownerHash, async () => {
+      const session = sessions.get(visualMatch[1]);
+      if (!session || session.ownerHash !== ownerHash || session.state !== "running" || sessionIsExpired(session)) {
+        return send(res, 404, { error: "Session not found or expired" });
+      }
+      try {
+        if (visualMatch[2] === "screenshot") {
+          const png = await runDockerBuffer(["exec", session.containerId, "/android/sdk/platform-tools/adb", "exec-out", "screencap", "-p"], 30_000);
+          if (png.length < 8 || png.length > 6 * 1024 * 1024 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+            throw new Error("Android emulator returned an invalid or oversized PNG screenshot");
+          }
+          res.writeHead(200, { "content-type": "image/png", "content-length": png.length, "cache-control": "no-store" });
+          return res.end(png);
+        }
+        await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "shell", "uiautomator", "dump", "/sdcard/tagai-window.xml"], 30_000);
+        const xml = await runDockerBuffer(["exec", session.containerId, "/android/sdk/platform-tools/adb", "exec-out", "cat", "/sdcard/tagai-window.xml"], 15_000);
+        if (!xml.length || xml.length > 1_048_576 || !xml.toString("utf8").includes("<hierarchy")) {
+          throw new Error("Android emulator returned an invalid or oversized UI hierarchy");
+        }
+        res.writeHead(200, { "content-type": "application/xml; charset=utf-8", "content-length": xml.length, "cache-control": "no-store" });
+        return res.end(xml);
+      } catch (error) {
+        return send(res, 502, { error: error.message });
+      }
+    }).catch(error => send(res, 500, { error: error.message }));
   }
   const stopMatch = url.pathname.match(/^\/control\/sessions\/([0-9a-f-]{36})$/i);
   if (stopMatch && req.method === "DELETE") {
