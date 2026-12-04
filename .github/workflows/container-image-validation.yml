@@ -145,7 +145,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-runtime-evidence-\${{ github.run_id }}
+          name: emulator-runtime-evidence-${{ github.run_id }}
           path: |
             emulator-runtime-evidence/**
           if-no-files-found: warn
