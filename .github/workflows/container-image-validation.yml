@@ -13,6 +13,7 @@ on:
       - "session-manager/Dockerfile"
       - "session-manager/start-emulator-webrtc.sh"
       - "session-manager/patches/**"
+      - "tests/android-smoke/**"
       - ".github/workflows/container-image-validation.yml"
   schedule:
     - cron: "17 6 * * 1"
@@ -71,12 +72,6 @@ jobs:
           set -Eeuo pipefail
           CONTAINER="emulator-webrtc-runtime-smoke"
           NETWORK="emulator-webrtc-runtime-smoke-net"
-          cleanup() {
-            docker logs "$CONTAINER" 2>&1 || true
-            docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
-            docker network rm "$NETWORK" >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
           test -c /dev/kvm || { echo "This runner does not expose /dev/kvm; x86_64 Android boot cannot be validated."; exit 1; }
           docker network create "$NETWORK"
           docker run --detach --name "$CONTAINER" --network "$NETWORK" --shm-size=2g \
@@ -92,6 +87,8 @@ jobs:
               --output /tmp/emulator-status.json 2>/dev/null; then
               if jq -e '.booted == true' /tmp/emulator-status.json >/dev/null; then
                 echo "Android Emulator booted and WebRTC gateway status API is responding."
+                mkdir -p emulator-runtime-evidence
+                cp /tmp/emulator-status.json emulator-runtime-evidence/container-status.json
                 exit 0
               fi
             fi
@@ -133,6 +130,17 @@ jobs:
           docker exec "$CONTAINER" rm -f /tmp/emulator-smoke.apk
           echo "PASS: APK installed, launched, foreground activity verified, UI text captured inside the restricted container."
 
+      - name: Collect container logs and clean up runtime
+        if: always()
+        shell: bash
+        run: |
+          CONTAINER="emulator-webrtc-runtime-smoke"
+          NETWORK="emulator-webrtc-runtime-smoke-net"
+          mkdir -p emulator-runtime-evidence
+          docker logs "$CONTAINER" > emulator-runtime-evidence/container.log 2>&1 || true
+          docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
+          docker network rm "$NETWORK" >/dev/null 2>&1 || true
+
       - name: Upload runtime regression evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -140,5 +148,4 @@ jobs:
           name: emulator-runtime-evidence-\${{ github.run_id }}
           path: |
             emulator-runtime-evidence/**
-            /tmp/emulator-status.json
           if-no-files-found: warn
