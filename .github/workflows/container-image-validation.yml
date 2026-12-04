@@ -14,6 +14,8 @@ on:
       - "session-manager/start-emulator-webrtc.sh"
       - "session-manager/patches/**"
       - ".github/workflows/container-image-validation.yml"
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
       emulator_base_image:
@@ -32,15 +34,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install smoke APK compile SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Set up Java for smoke APK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install smoke APK compile SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
