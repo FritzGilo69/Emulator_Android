@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired, validateApkUploadHeaders, validateAndroidPackageName } from "./server.mjs";
+import { hasSessionCapacity, isEmulatorReadyResponse, ownerDigest, parseSessionPath, sessionIsExpired, validateApkUploadHeaders, validateAndroidPackageName, isValidScreenshotPng, isValidUiHierarchy } from "./server.mjs";
 
 test("owner digest is stable and does not reveal the email", () => {
   const a = ownerDigest("User@example.com", "test-secret");
@@ -51,6 +51,16 @@ test("APK uploads require an accepted content type and stay within the size limi
   assert.equal(validateApkUploadHeaders("text/plain", "10").status, 415);
   assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", String(256 * 1024 * 1024 + 1)).status, 413);
   assert.equal(validateApkUploadHeaders("application/vnd.android.package-archive", "not-a-number").status, 413);
+});
+
+test("visual evidence validators accept bounded PNG screenshots and UI hierarchy XML only", () => {
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("payload")]);
+  assert.equal(isValidScreenshotPng(png), true);
+  assert.equal(isValidScreenshotPng(Buffer.from("not-png")), false);
+  assert.equal(isValidScreenshotPng(Buffer.alloc(6 * 1024 * 1024 + 1)), false);
+  assert.equal(isValidUiHierarchy(Buffer.from('<?xml version="1.0"?><hierarchy rotation="0"></hierarchy>')), true);
+  assert.equal(isValidUiHierarchy(Buffer.from("not-xml")), false);
+  assert.equal(isValidUiHierarchy(Buffer.alloc(1_048_577)), false);
 });
 
 test("Android package names are validated before launch commands", () => {
