@@ -123,18 +123,13 @@ jobs:
           docker exec "$CONTAINER" "$ADB" shell monkey -p com.example.emulatorsmoke 1 | tee emulator-runtime-evidence/launch.txt
           sleep 5
           docker exec "$CONTAINER" "$ADB" shell pidof com.example.emulatorsmoke
-          docker exec "$CONTAINER" "$ADB" shell dumpsys activity activities > emulator-runtime-evidence/activities.txt
-          docker exec "$CONTAINER" "$ADB" shell dumpsys window > emulator-runtime-evidence/window-focus.txt
-          if ! grep -Fq 'com.example.emulatorsmoke' emulator-runtime-evidence/window-focus.txt; then
-            echo 'Expected smoke app was not found in the foreground window dump.'
-            tail -n 80 emulator-runtime-evidence/activities.txt || true
-            tail -n 80 emulator-runtime-evidence/window-focus.txt || true
-            exit 1
-          fi
+          docker exec "$CONTAINER" "$ADB" shell dumpsys activity activities > emulator-runtime-evidence/activities.txt 2>&1 || true
           docker exec "$CONTAINER" "$ADB" exec-out screencap -p > emulator-runtime-evidence/smoke-screen.png
           test -s emulator-runtime-evidence/smoke-screen.png
           docker exec "$CONTAINER" "$ADB" shell uiautomator dump /sdcard/window.xml >/dev/null
           docker exec "$CONTAINER" "$ADB" pull /sdcard/window.xml emulator-runtime-evidence/window.xml >/dev/null
+          # The UIAutomator hierarchy is the foreground window. Assert both the app package and its visible marker.
+          grep -Fq 'com.example.emulatorsmoke' emulator-runtime-evidence/window.xml
           grep -Fq 'EMULATOR_ANDROID_SMOKE_OK' emulator-runtime-evidence/window.xml
           docker exec "$CONTAINER" "$ADB" logcat -d -t 8000 > emulator-runtime-evidence/logcat.txt
           docker exec "$CONTAINER" "$ADB" shell am force-stop com.example.emulatorsmoke
