@@ -140,6 +140,15 @@ function checkRate(ownerHash) {
 function publicSession(session) {
   return { id: session.id, state: session.state, createdAt: session.createdAt, expiresAt: session.expiresAt, gatewayPath: `/session/${session.id}` };
 }
+export function isValidScreenshotPng(png) {
+  return Buffer.isBuffer(png) && png.length >= 8 && png.length <= 6 * 1024 * 1024 &&
+    png.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+}
+export function isValidUiHierarchy(xml) {
+  if (!Buffer.isBuffer(xml) || !xml.length || xml.length > 1_048_576) return false;
+  return xml.toString("utf8").includes("<hierarchy");
+}
+
 export function validateAndroidPackageName(value) {
   return typeof value === "string" && value.length <= 255 &&
     /^(?:[A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*$/.test(value);
@@ -404,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       try {
         if (visualMatch[2] === "screenshot") {
           const png = await runDockerBuffer(["exec", session.containerId, "/android/sdk/platform-tools/adb", "exec-out", "screencap", "-p"], 30_000);
-          if (png.length < 8 || png.length > 6 * 1024 * 1024 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+          if (!isValidScreenshotPng(png)) {
             throw new Error("Android emulator returned an invalid or oversized PNG screenshot");
           }
           res.writeHead(200, { "content-type": "image/png", "content-length": png.length, "cache-control": "no-store" });
@@ -412,7 +421,7 @@ const server = http.createServer(async (req, res) => {
         }
         await runDocker(["exec", session.containerId, "/android/sdk/platform-tools/adb", "shell", "uiautomator", "dump", "/sdcard/tagai-window.xml"], 30_000);
         const xml = await runDockerBuffer(["exec", session.containerId, "/android/sdk/platform-tools/adb", "exec-out", "cat", "/sdcard/tagai-window.xml"], 15_000);
-        if (!xml.length || xml.length > 1_048_576 || !xml.toString("utf8").includes("<hierarchy")) {
+        if (!isValidUiHierarchy(xml)) {
           throw new Error("Android emulator returned an invalid or oversized UI hierarchy");
         }
         res.writeHead(200, { "content-type": "application/xml; charset=utf-8", "content-length": xml.length, "cache-control": "no-store" });
